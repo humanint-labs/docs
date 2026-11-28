@@ -31,3 +31,51 @@ User-facing name for fiat VA collection is **Virtual Accounts**; keep API paths,
 
 Implementation: `../capisum-api/src/app.ts` (public routes under `/v1`).
 Postman customer folder: `../capisum-api/docs/api/postman-collection.json`.
+
+## Tech stack
+- Mintlify, installed globally with `npm i -g mint`. There is no `package.json` and no build step.
+- `docs.json` sets the theme (`luma`), colors (primary `#D4A0FF`, dark background `#0A0A0A`) and the Geist font. It also configures the API playground: `openapi.json`, server `https://api.capisum.com`, bearer auth, and examples in bash, javascript and python.
+- `style.css` holds small overrides only: a sidebar border and a hidden navbar and tab strip.
+
+## Commands
+| Task | Command |
+|---|---|
+| Preview | `mint dev` (port 3000, which is also capisum-api's port, so use `mint dev --port <port>` when both run) |
+| Verify before publishing | `mint validate`, `mint broken-links`, `mint a11y` |
+| Regenerate the API reference | `python3 ../capisum-api/scripts/generate-public-openapi.py`, which writes both `openapi.json` and `../capisum-api/docs/api/public-openapi.json` |
+| Publish | Push to `main`. The Mintlify GitHub app deploys automatically. There is no CI here. |
+
+## Folder & architecture conventions
+```
+docs.json                  # all navigation, theme, API config
+index.mdx, quickstart.mdx, authentication.mdx    # Get started
+guides/*.mdx               # account-verification, errors, flutterwave, idempotency, off-ramp, pagination,
+                           #   palmpay, pay-ins, payouts, provider-network, providers, sandbox, webhooks
+openapi.json               # GENERATED customer /v1/* spec — never hand-edit
+config/*-setup.json        # fincra/flutterwave/palmpay setup data (static egress IP, webhook URL, copy) — twin of the dashboard's
+logo/, favicon*.svg        # brand assets referenced by docs.json
+sources/site/capisum.com/  # scraped marketing-site markdown for reference only (excluded via .mintignore)
+style.css, .mintignore     # .mintignore also excludes drafts/ and *.draft.mdx
+```
+
+- **Navigation:** pages are listed only in `docs.json`. A new page needs an entry there or it won't appear.
+  - **Guides tab** groups: Get started, Payouts, Virtual Accounts, Off-ramp, Providers, API essentials.
+  - **API reference tab** opens with the `api-reference` overview page; the rest is generated from `openapi.json`. Its endpoint groups are Providers, Customers, Virtual Accounts, Transactions and Off-ramp, and each entry is an endpoint such as `GET /v1/providers`.
+- **Frontmatter:** every page has exactly `title`, `sidebarTitle`, `description`, `keywords` (an array) and `icon` (a Font Awesome name).
+- **Components:** use the built-in Mintlify components already in use: `<Steps>`/`<Step>`, `<Card>`/`<Columns>`, `<Tabs>`/`<Tab>`, `<Note>`, `<Tip>`, `<Info>`, `<Warning>`, `<ResponseExample>`. Pages have no MDX `import`s and there is no `snippets/` folder.
+- **Drafts:** name drafts `*.draft.mdx` or put them in `drafts/`.
+
+## Guardrails
+- Document only what API consumers can call on `/v1/*`. The do-not-document list is above, and it is a hard boundary.
+- Never hand-edit `openapi.json`. Change capisum-api and regenerate. If the spec and the guides disagree, the code in `../capisum-api` is the source of truth.
+- `config/*-setup.json` must stay byte-identical to `../capisum-dashboard/lib/dashboard/providers/*-setup.json`. The egress IP `209.71.85.56` changes only together with wraithpipe and capisum-api.
+- Never add screenshots that show credentials, keys or account data. Crop or redact them before they go into the repo.
+- `LICENSE` is the Mintlify template's MIT license.
+- `/api-reference` is a real overview page (`api-reference.mdx`, the first page of the API reference tab). Guides link to it when they mention an endpoint. Keep its endpoint table in sync with the tab's groups when endpoints are added.
+- Run `mint validate` and `mint broken-links` before every push, because every push to `main` is live.
+
+## Workspace rules (mirrored from ../.cursor/rules/*.mdc — the root copy wins if they differ)
+- Check `git status -sb` before editing; don't touch others' uncommitted work.
+- After substantive work: commit (relevant files only, why-focused message, no skipped hooks) and push. Never force-push main/master. Never commit secrets.
+- Long-lived branches: `staging` and `main` only; resolve conflicts fully.
+- Cross-repo contracts: see ../AGENTS.md. Don't break them silently.

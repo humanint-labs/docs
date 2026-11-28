@@ -1,0 +1,43 @@
+---
+title: "API reference"
+sidebarTitle: "Overview"
+description: "Base URL, authentication, response shape, and an index of the Capisum API endpoints."
+keywords: ["api reference", "endpoints", "base url", "authentication", "bearer", "cps_"]
+icon: "square-terminal"
+---
+
+The Capisum API lets you create payouts, Virtual Accounts, wallet pay-ins and off-ramps through one interface across your connected providers. Every endpoint lives under `/v1`.
+
+## Base URL
+
+```text
+https://api.capisum.com
+```
+
+## Authentication
+
+Send your organization API key as a bearer token on every request. API keys start with `cps_`, and you create them in the [dashboard](https://app.capisum.com). The key's environment (staging or production) decides which provider credentials Capisum uses.
+
+```bash
+curl https://api.capisum.com/v1/providers \
+  -H "Authorization: Bearer cps_..."
+```
+
+See [Authentication](/authentication) for key handling and environments.
+
+## Response shape
+
+Successful responses wrap the resource in `data`, alongside a `meta` object that carries the `request_id`. Errors return an `error` object instead. See [Errors](/guides/errors) for codes and retry guidance, [Pagination](/guides/pagination) for list endpoints, and [Idempotency](/guides/idempotency) for the `X-Idempotency-Key` header that payment-creating requests require.
+
+## Endpoints
+
+| Area | Endpoints |
+|---|---|
+| Providers | `GET /v1/providers`, `GET /v1/providers/{slug}/status`, `GET /v1/providers/{slug}/balance`, `POST /v1/verify/account` |
+| Reference & capabilities | `GET /v1/reference/banks`, `GET /v1/payouts/capabilities` |
+| Customers | `POST /v1/customers`, `GET /v1/customers`, `GET /v1/customers/{id}` |
+| Virtual Accounts | `POST /v1/pay-in-destinations`, `GET /v1/pay-in-destinations`, `GET /v1/pay-in-destinations/{id}` |
+| Transactions | `POST /v1/transactions/payout`, `POST /v1/transactions/pay-in/merchant-wallet`, `POST /v1/transactions/pay-in/customer-wallet`, `GET /v1/transactions`, `GET /v1/transactions/ref/{reference}`, `GET /v1/transactions/{id}`, `POST /v1/transactions/{id}/verify` |
+| Off-ramp | `POST /v1/offramp/quote`, `POST /v1/offramp`, `GET /v1/offramp/{id}`, `GET /v1/offramp/{id}/status` |
+
+Open an endpoint in the sidebar for its parameters, request and response schemas, and a playground you can call with your key.
