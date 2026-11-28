@@ -114,6 +114,10 @@
         "openapi": "openapi.json",
         "groups": [
           {
+            "group": "Overview",
+            "pages": ["api-reference"]
+          },
+          {
             "group": "Providers",
             "pages": [
               "GET /v1/providers",
