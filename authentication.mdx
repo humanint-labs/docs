@@ -44,11 +44,23 @@ A staging key never reads or writes production transactions. Create separate key
   Never use production API keys in client-side code, public repositories, or shared logs.
 </Warning>
 
+## IP allowlist
+
+You can restrict API access to IP addresses you trust. In the dashboard, open **API Keys**, choose **Production** or **Staging**, and add addresses under **IP allowlist**.
+
+- With no IPs listed, Capisum accepts requests from any IP.
+- Once you add an IP, requests made with any key in that environment from any other IP are rejected with `403 FORBIDDEN`.
+
+<Warning>
+  Add every server that calls Capisum before you rely on the allowlist, including new deploy targets, or their requests will be rejected.
+</Warning>
+
 ## Errors
 
 | HTTP status | Code | Meaning |
 | --- | --- | --- |
 | 401 | `UNAUTHORIZED` | Missing or invalid API key |
+| 403 | `FORBIDDEN` | Request IP is not on your IP allowlist |
 
 ```json
 {
