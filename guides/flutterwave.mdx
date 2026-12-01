@@ -1,20 +1,40 @@
 ---
 title: "Flutterwave"
 sidebarTitle: "Flutterwave"
-description: "Connect Flutterwave to Capisum: whitelist Capisum static outbound IPs, enable transfers, and configure credentials."
-keywords: ["Flutterwave", "static IP", "IP allowlist", "transfers", "webhook", "PROVIDER_IP_NOT_WHITELISTED"]
+description: "Connect Flutterwave to Capisum with your v3 API keys: payouts, virtual accounts, checkout, balances, and account verification in NGN."
+keywords: ["Flutterwave", "v3", "static IP", "IP allowlist", "transfers", "virtual account", "webhook", "verif-hash", "PROVIDER_IP_NOT_WHITELISTED"]
 icon: "wave-pulse"
 ---
 
-Connect Flutterwave in the [dashboard](https://app.capisum.com/providers) to use Capisum with your own Flutterwave v4 credentials.
+Connect Flutterwave in the [dashboard](https://app.capisum.com/providers) with your own Flutterwave **v3** API keys. Capisum supports **NGN** on Flutterwave for now.
 
 <Note>
-  Static outbound IPs and review copy live in `config/flutterwave-setup.json` and power the Capisum dashboard Flutterwave review step.
+  Static outbound IPs and setup copy live in `config/flutterwave-setup.json` and power the Capisum dashboard IP list on the Providers page.
 </Note>
+
+## What you can do
+
+| Operation | Status | Capisum API |
+| --- | --- | --- |
+| Payouts to Nigerian bank accounts | Available | [Payouts](/guides/payouts) |
+| Virtual Accounts, permanent and temporary | Available | [Pay-ins](/guides/pay-ins) |
+| Checkout (card and bank transfer) and refunds | Available with checkout sessions | — |
+| Account verification | Available | [Account verification](/guides/account-verification) |
+| Balance lookup | Available | [Providers](/guides/providers) |
+
+You use the same Capisum endpoints as with any other provider. Flutterwave details never appear in Capisum responses.
+
+## Get your keys
+
+1. Sign in to the Flutterwave dashboard.
+2. Switch to **Test mode** for your Capisum staging connection, or **Live mode** for production.
+3. Open **Settings → API Keys** and copy your **public key**, **secret key**, and **encryption key**.
+
+Test keys start with `FLWPUBK_TEST-` / `FLWSECK_TEST-`; live keys start with `FLWPUBK-` / `FLWSECK-`. Capisum only accepts test keys in staging and live keys in production, so real money never moves from staging.
 
 ## Whitelist Capisum static outbound IPs
 
-Add every Capisum static outbound IP to your Flutterwave live IP allowlist. Capisum calls Flutterwave from these addresses:
+Add every Capisum static outbound IP to your Flutterwave IP allowlist. Capisum calls Flutterwave from these addresses:
 
 ```txt
 209.71.85.56
@@ -24,56 +44,41 @@ Missing any IP returns `PROVIDER_IP_NOT_WHITELISTED`.
 
 ## Enable transfers
 
-Enable transfers on your Flutterwave account before payouts can work. Contact Flutterwave support if API / direct transfers are not yet enabled for your business.
+Enable transfers on your Flutterwave account and fund your NGN balance before payouts can work. Contact Flutterwave support if transfers are not yet enabled for your business.
 
 ## Connect in Capisum
 
 1. Open [Providers](https://app.capisum.com/providers) and start connecting Flutterwave.
-2. Enter live Client ID, Client secret, Encryption key, and webhook secret hash.
-3. Whitelist the Capisum IPs on the Review step.
-4. After Capisum saves the connection, copy the unique webhook URL from the setup screen and add it in Flutterwave **Settings → Webhooks**. It looks like:
+2. Whitelist Capisum's IP address in Flutterwave first. It's shown on the setup page and always on the Providers page.
+3. Under **API keys**, enter your public key, secret key, and encryption key, then run validation.
+4. Under **Webhook**, copy your webhook URL into Flutterwave, set a secret hash there, and enter the same secret hash in Capisum.
 
-```txt
-https://capisum.com/webhooks/flutterwave/{credentialId}
-```
+## Set up webhooks
 
-Each Flutterwave connection has its own URL. Do not reuse another organization's URL.
+In Flutterwave **Settings → Webhooks**:
 
-## API operations
+1. Paste your Capisum webhook URL. It looks like:
 
-| Operation | Status |
-| --- | --- |
-| Payouts | Available |
-| Account verification | Available (NGN) |
-| Balance lookup | Available |
-| Pay-in | Not available |
-| Refunds | Not available |
+   ```txt
+   https://capisum.com/webhooks/flutterwave/{credentialId}
+   ```
 
-## Sandbox transfer scenarios
+2. Set a **secret hash** and enter the same value in Capisum. Flutterwave sends it in the `verif-hash` header, and Capisum rejects any webhook without it.
+3. Enable webhooks for transfers and for charges (payments). Capisum uses them for payout updates, virtual account deposits, and checkout.
 
-Flutterwave sandbox transfers need an `X-Scenario-Key` header (same pattern as card test scenarios). Capisum sets this automatically for sandbox credentials:
+Each Flutterwave connection has its own URL. Do not reuse another organization's URL. Capisum confirms every payment with Flutterwave before it settles, so a webhook alone never settles money.
 
-- Default: `scenario:successful`
-- Override with payout metadata: `flutterwave_scenario` or `scenario`
+## Virtual Accounts
 
-```json
-{
-  "amount": 10000,
-  "currency": "NGN",
-  "provider": "flutterwave",
-  "destination": {
-    "type": "bank_account",
-    "bank_id": "ng.access",
-    "account_number": "0690000031"
-  },
-  "metadata": {
-    "flutterwave_scenario": "failed"
-  }
-}
-```
+Flutterwave issues two kinds of NGN Virtual Accounts through [`POST /v1/pay-in-destinations`](/api-reference):
 
-Allowed values: `successful`, `reversed`, `failed`, `account_verification_failed`, `transfer_amount_below_limit`, `transfer_amount_exceeds_limit`, `daily_transfer_limit_exceeded`, `monthly_transfer_limit_exceeded`, `disabled_transfer`, `duplicate_reference`, `insufficient_balance`, `payout_creation_failed`.
+- **Permanent:** reusable for any amount. Send the customer's BVN in `metadata.bvn` (or NIN in `metadata.nin`), 11 digits.
+- **Temporary:** for one payment. Send `amount` (minor units) and optionally `expires_in` (seconds, default 3600). No BVN needed. The response includes `details.amount` and `details.expires_at`.
 
-Live Flutterwave credentials never receive `X-Scenario-Key`.
+The customer needs an `email`. See [Pay-ins → Account types](/guides/pay-ins#account-types) for examples.
 
-See [Providers](/guides/providers), [Payouts](/guides/payouts), and [Errors](/guides/errors).
+## Moving from v4 credentials
+
+Capisum now uses Flutterwave's v3 API only. If you connected Flutterwave with a v4 Client ID and Client secret, reconnect with your v3 public key, secret key, and encryption key. Until you do, Flutterwave requests through that connection fail with a "reconnect" message and no money moves. Connections that already saved v3 keys keep working.
+
+See [Providers](/guides/providers), [Payouts](/guides/payouts), [Pay-ins](/guides/pay-ins), and [Errors](/guides/errors).

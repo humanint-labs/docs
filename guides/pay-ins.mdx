@@ -17,7 +17,7 @@ Capisum also supports crypto wallet deposit addresses as another pay-in rail. Bo
 
 ## Virtual Accounts (fiat)
 
-Providers: **Yativo** and **Fincra**. Flow:
+Providers: **Yativo**, **Fincra**, **Flutterwave**, **Paystack**, and **PalmPay**. Flow:
 
 ```text
 Customer → Virtual Account destination (bank details) → User pays in → Webhook → pay_in transaction
@@ -87,7 +87,61 @@ curl -X POST "$CAPISUM_BASE_URL/v1/pay-in-destinations" \
 
 NGN requires `metadata.bvn` (11 digits). Optional `metadata.channel` selects the issuing bank (for example `globus`, `wema`, `moniepoint`). GHS and KES do not require BVN. USD/EUR/GBP FCY accounts are not supported on Capisum yet.
 
-Successful responses return normalized `details` (`account_number`, `bank_name`, …) you can show the payer. Destinations are reusable for the same customer, provider, type, and currency.
+**NGN providers** (Fincra above, Flutterwave, Paystack, PalmPay) issue permanent and temporary accounts with the same request. Change `provider` and the inputs below:
+
+```bash
+# Permanent: reusable for any amount
+curl -X POST "$CAPISUM_BASE_URL/v1/pay-in-destinations" \
+  -H "Authorization: Bearer $CAPISUM_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "customer_id": "cus_…",
+    "provider": "flutterwave",
+    "type": "bank_account",
+    "currency": "NGN",
+    "metadata": { "bvn": "12345678901" }
+  }'
+
+# Temporary: one payment of a set amount, no BVN, expires
+curl -X POST "$CAPISUM_BASE_URL/v1/pay-in-destinations" \
+  -H "Authorization: Bearer $CAPISUM_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "customer_id": "cus_…",
+    "provider": "paystack",
+    "type": "bank_account",
+    "currency": "NGN",
+    "amount": 250000,
+    "expires_in": 3600
+  }'
+```
+
+| Provider | Permanent needs | Temporary notes |
+| --- | --- | --- |
+| Fincra | `metadata.bvn` | Whole naira amounts; Fincra sets the expiry |
+| Flutterwave | `metadata.bvn` or `metadata.nin`, customer `email` | Customer `email` |
+| Paystack | Customer `email` (BVN only for some business categories) | Customer `email`; expiry 15 minutes–8 hours; `details.amount` can include Paystack's fee |
+| PalmPay | `metadata.bvn` or `metadata.nin`; business customers `metadata.cac_number` | At least ₦100; expiry 30 minutes–24 hours |
+
+Paystack, Fincra, and PalmPay enable temporary accounts per business. Ask them to switch on Pay with Transfer (Pay with Bank Transfer on PalmPay) first.
+
+Successful responses return normalized `details` (`account_number`, `bank_name`, …) you can show the payer.
+
+### Account types
+
+| | Permanent | Temporary |
+| --- | --- | --- |
+| Use it for | A customer's own account they can pay into again and again | One payment of a set amount, such as an order or invoice |
+| How to request | See the provider table above | `amount` in minor units, optional `expires_in` in seconds (default 3600, minimum 60) |
+| BVN needed | Usually (NGN; not on Paystack for most businesses) | No |
+| `reusable` | `true` | `false` |
+| Extra `details` | — | `amount` (what the payer must send, minor units, as a string) and `expires_at` |
+| Expires | No | Yes: `status` becomes `expired` after `expires_at` |
+| Providers | Fincra, Yativo, Flutterwave, Paystack, PalmPay | Fincra, Flutterwave, Paystack, PalmPay (NGN) |
+
+Permanent destinations are reused: repeating the same request for the same customer, provider, type, and currency returns the existing active destination. A request with `amount` always creates a new temporary account. Ask the payer to send exactly `details.amount` before `details.expires_at`. Providers keep expiry within their own limits, so always read `details.expires_at`. Providers that only issue permanent accounts reject `amount` with `400`.
+
+`bvn`, `nin`, and `cac_number` are used once to create the account and are never stored or returned.
 
 List or fetch destinations with [`GET /v1/pay-in-destinations`](/api-reference) and [`GET /v1/pay-in-destinations/{id}`](/api-reference).
 
@@ -140,7 +194,59 @@ curl -X POST "$CAPISUM_BASE_URL/v1/transactions/pay-in/customer-wallet" \
   }'
 ```
 
-The response includes `deposit` with the address to fund and `deposit.wallet` (`merchant_wallet` or `customer_wallet`). See [Providers](/guides/providers) for Quidax vs Bitnob differences.
+The response includes a `deposit` object telling the payer where to send funds:
+
+```json
+"deposit": {
+  "type": "crypto_address",
+  "address": "TXYZabc123…",
+  "asset": "USDT",
+  "network": "trc20",
+  "destination_tag": "48213",
+  "wallet": "merchant_wallet",
+  "tx_hash": "a1b2c3…"
+}
+```
+
+- `destination_tag` appears only on networks that need a memo or tag. The payer must include it.
+- `wallet` is `merchant_wallet` or `customer_wallet`.
+- `tx_hash` is the on-chain transaction hash. It appears once the deposit arrives, on the transaction and in its webhooks.
+- `address_id` is still returned but deprecated. Use `address`.
+
+See [Providers](/guides/providers) for Quidax vs Bitnob differences.
+
+## The `deposit` object on transactions
+
+Every `pay_in` transaction, in API responses and in webhooks, says where it was paid in `deposit`. `type` tells you which kind:
+
+<Tabs>
+  <Tab title="Virtual Account">
+    ```json
+    "deposit": {
+      "type": "bank_account",
+      "account_number": "1260279736",
+      "account_name": "PAYSTACK CHECKOUT",
+      "bank_name": "Test Bank",
+      "currency": "NGN"
+    }
+    ```
+    The names match the destination's `details`. `pay_in_destination_id` links to the full destination.
+  </Tab>
+  <Tab title="Crypto">
+    ```json
+    "deposit": {
+      "type": "crypto_address",
+      "address": "TXYZabc123…",
+      "asset": "USDT",
+      "network": "trc20",
+      "wallet": "merchant_wallet",
+      "tx_hash": "a1b2c3…"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+Older Virtual Account transactions can have `deposit: null`.
 
 ## Go-live checklist
 

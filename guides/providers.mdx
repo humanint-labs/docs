@@ -20,11 +20,11 @@ Eight providers are integrated and configurable in Capisum today. Refunds are no
 
 | Provider | Slug | Virtual Accounts | Payout | Off-ramp | Balance | Account verify | Corridor notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Fincra | `fincra` | Yes | Yes | — | Yes | Yes (NGN) | NGN/GHS/KES permanent Virtual Accounts; NGN bank payouts; GHS/KES bank + mobile money |
+| Fincra | `fincra` | Yes | Yes | — | Yes | Yes (NGN) | NGN/GHS/KES permanent and NGN temporary Virtual Accounts; NGN bank payouts; GHS/KES bank + mobile money |
 | Yativo | `yativo` | Yes | Yes | — | — | — | Fiat Virtual Accounts; multi-corridor payouts (NGN, USD ACH, MXN SPEI, BRL PIX, EUR SEPA, and more) |
-| Paystack | `paystack` | — | Yes | — | Yes | Yes (NGN) | NGN bank; GHS bank + MoMo; KES MoMo only |
-| Flutterwave | `flutterwave` | — | Yes | — | Yes | Yes (NGN) | NGN / GHS / KES bank + mobile money |
-| PalmPay | `palmpay` | — | Yes | — | Yes (NGN) | Yes (NGN) | NGN bank only |
+| Paystack | `paystack` | Yes | Yes | — | Yes | Yes (NGN) | NGN permanent and temporary Virtual Accounts; NGN bank; GHS bank + MoMo; KES MoMo only |
+| Flutterwave | `flutterwave` | Yes | Yes | — | Yes | Yes (NGN) | NGN: permanent and temporary Virtual Accounts, bank payouts, checkout |
+| PalmPay | `palmpay` | Yes | Yes | — | Yes (NGN) | Yes (NGN) | NGN permanent and temporary Virtual Accounts; NGN bank payouts |
 | Quidax | `quidax` | — (crypto wallet) | Yes | — | Yes | Yes (NGN) | Crypto USDT, USDC, BTC, ETH, SOL, XLM; merchant + customer wallet pay-in |
 | Bitnob | `bitnob` | — (crypto wallet) | Yes | — | Yes | Yes (NGN bank; GHS MoMo) | Fiat NGN/GHS/KES (wallet-funded); crypto payout BTC/USDT/USDC; merchant + customer-attributed pay-in |
 | Harbor | `harbor` | — | — | Yes | — | — | Current off-ramp provider (stablecoin → fiat) |
@@ -86,21 +86,21 @@ Paystack payouts require Transfer OTP confirmation to be **disabled** on your Pa
 
 ### Flutterwave (`flutterwave`)
 
-Pan-African payments platform with direct transfer APIs.
+Payments platform, connected with your Flutterwave v3 API keys. NGN only on Capisum for now.
 
 | Operation | Status |
 | --- | --- |
-| Payouts | Available |
+| Payouts | Available (NGN bank accounts) |
+| Virtual Accounts | Available (NGN, permanent and temporary) |
 | Account verification | Available (NGN) |
-| Balance lookup | Available |
-| Virtual Accounts | Not available |
-| Refunds | Not available |
+| Balance lookup | Available (NGN) |
+| Checkout and refunds | Available with checkout sessions |
 
 #### Live setup
 
 Before using Flutterwave through Capisum:
 
-1. Connect your Flutterwave v4 credentials in the dashboard.
+1. Connect your Flutterwave v3 public key, secret key, and webhook secret hash in the dashboard.
 2. Whitelist **all** Capisum static outbound IPs in Flutterwave live settings.
 3. Enable transfers on your Flutterwave account (required before payouts can work).
 

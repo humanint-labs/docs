@@ -4,9 +4,5 @@
   "staticOutboundIps": [
     "209.71.85.56"
   ],
-  "webhookUrl": "https://capisum.com/webhooks/flutterwave/{credentialId}",
-  "ipAllowlistTitle": "Capisum IPs to whitelist",
-  "ipAllowlistDescription": "Add every address below to your Flutterwave live IP allowlist.",
-  "transfersNote": "Enable API / direct transfers on your Flutterwave account before payouts will work.",
-  "reviewConfirmation": "I've whitelisted these Capisum IPs in Flutterwave"
+  "webhookUrl": "https://capisum.com/webhooks/flutterwave/{credentialId}"
 }

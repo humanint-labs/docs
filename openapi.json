@@ -38,10 +38,6 @@
       "name": "On-ramp"
     },
     {
-      "name": "Virtual Accounts",
-      "description": "Create and manage Virtual Account destinations (fiat pay-in via bank details). API paths remain /v1/pay-in-destinations."
-    },
-    {
       "name": "Payouts"
     },
     {
@@ -55,6 +51,10 @@
     },
     {
       "name": "Verification"
+    },
+    {
+      "name": "Virtual Accounts",
+      "description": "Create and manage Virtual Account destinations (fiat pay-in via bank details). API paths remain /v1/pay-in-destinations."
     }
   ],
   "paths": {
@@ -1215,7 +1215,7 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Create a Virtual Account where a customer can send fiat. Virtual Accounts are Capisum’s supported fiat pay-in method today. Capisum resolves the provider, creates or reuses the provider's customer record, checks verification, then returns normalized bank account details you can display directly.\n\n`type: bank_account` is the only destination type on this endpoint today. Yativo covers BRL, MXN/MXNBASE, USD/USDBASE, and EUR/EURBASE. Fincra covers NGN (requires `metadata.bvn`), GHS, and KES. Crypto deposit addresses use POST /v1/transactions/pay-in/merchant-wallet or POST /v1/transactions/pay-in/customer-wallet.\n\nWhen the provider still needs the customer to finish verification, the response returns `status: verification_required`. Submit KYC with `POST /v1/customers/{id}/kyc` (primary), or use `verification_url` only when the provider exposes a hosted fallback, then retry.\n\nDestinations are reusable: repeating the same request for the same customer, provider, type, and currency returns the existing active destination rather than creating another.",
+        "description": "Create a Virtual Account where a customer can send fiat. Virtual Accounts are Capisum’s supported fiat pay-in method today. Capisum resolves the provider, creates or reuses the provider's customer record, checks verification, then returns normalized bank account details you can display directly.\n\n`type: bank_account` is the only destination type on this endpoint today. Yativo covers BRL, MXN/MXNBASE, USD/USDBASE, and EUR/EURBASE. Fincra covers NGN (requires `metadata.bvn`), GHS, and KES. Flutterwave, Paystack, and PalmPay cover NGN. Crypto deposit addresses use POST /v1/transactions/pay-in/merchant-wallet or POST /v1/transactions/pay-in/customer-wallet.\n\n**Account types.** A *permanent* account is reusable for any amount. Most providers need the customer's BVN in `metadata.bvn` (Flutterwave and PalmPay also accept `metadata.nin`; PalmPay business customers send `metadata.cac_number`; Paystack needs only the customer's email for most businesses). A *temporary* account collects one payment: send `amount` (minor units) and optionally `expires_in` (seconds, default 3600); no BVN is needed and `reusable` is false. `details.amount` is what the payer must send (Paystack can add its fee) and `details.expires_at` is when the account stops accepting money; providers keep expiry within their own limits. Temporary accounts are available on Fincra (NGN, whole naira), Flutterwave, Paystack, and PalmPay (minimum ₦100); providers that do not issue them return 400.\n\nWhen the provider still needs the customer to finish verification, the response returns `status: verification_required`. Submit KYC with `POST /v1/customers/{id}/kyc` (primary), or use `verification_url` only when the provider exposes a hosted fallback, then retry.\n\nPermanent destinations are reusable: repeating the same request for the same customer, provider, type, and currency returns the existing active destination rather than creating another. Requests with `amount` always create a new temporary account.",
         "security": [
           {
             "apiKeyAuth": []
@@ -3162,7 +3162,7 @@
                 "$ref": "#/components/schemas/TransactionDeposit"
               }
             ],
-            "description": "Crypto deposit address details for Quidax pay-ins."
+            "description": "Where the pay-in is paid. `type` says which kind: `crypto_address` (wallet pay-ins) or `bank_account` (Virtual Account pay-ins). `null` when not known, for example older Virtual Account transactions."
           },
           "failure": {
             "nullable": true,
@@ -3214,12 +3214,36 @@
       },
       "TransactionDeposit": {
         "type": "object",
+        "description": "Where the pay-in is paid. Crypto (`crypto_address`): `address`, `asset`, `network`, `destination_tag`, `wallet`, and `tx_hash` once funds arrive. Virtual Account (`bank_account`): `account_number`, `account_name`, `bank_name`, `currency`, matching the destination's `details`.",
         "properties": {
-          "address_id": {
-            "type": "string"
+          "type": {
+            "type": "string",
+            "enum": [
+              "crypto_address",
+              "bank_account"
+            ],
+            "description": "Kind of deposit."
+          },
+          "account_number": {
+            "type": "string",
+            "description": "Virtual Account that was paid (`bank_account`)."
+          },
+          "account_name": {
+            "type": "string",
+            "description": "Account name (`bank_account`)."
+          },
+          "bank_name": {
+            "type": "string",
+            "description": "Bank of the account (`bank_account`)."
+          },
+          "currency": {
+            "type": "string",
+            "example": "NGN",
+            "description": "Currency of the account (`bank_account`)."
           },
           "address": {
-            "type": "string"
+            "type": "string",
+            "description": "Deposit address to send funds to."
           },
           "asset": {
             "type": "string",
@@ -3230,7 +3254,17 @@
             "example": "trc20"
           },
           "destination_tag": {
-            "type": "string"
+            "type": "string",
+            "description": "Memo or tag, for networks that need one. Include it or funds can be lost."
+          },
+          "tx_hash": {
+            "type": "string",
+            "description": "On-chain transaction hash. Present once the deposit has arrived."
+          },
+          "address_id": {
+            "type": "string",
+            "deprecated": true,
+            "description": "Deprecated: an internal address identifier kept for compatibility. Use `address`."
           },
           "wallet": {
             "type": "string",
@@ -3310,6 +3344,27 @@
           "retryable": {
             "type": "boolean",
             "example": false
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "pre_submission",
+              "provider_submission",
+              "provider_confirmation",
+              "operator",
+              "unknown"
+            ],
+            "description": "Where the payout failed in Capisum's lifecycle",
+            "example": "pre_submission"
+          },
+          "submitted_to_provider": {
+            "type": "boolean",
+            "description": "Whether Capisum recorded a completed provider submit for this payout",
+            "example": false
+          },
+          "provider_message": {
+            "type": "string",
+            "description": "Provider-facing message when available"
           }
         }
       },
@@ -3991,9 +4046,23 @@
             "example": "yativo",
             "description": "Optional. Omit to let Capisum routing rules choose a pay-in provider."
           },
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 250000,
+            "description": "Temporary account: exact amount to collect, in minor units. Omit for a permanent account."
+          },
+          "expires_in": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 5270400,
+            "example": 3600,
+            "description": "Temporary account lifetime in seconds (default 3600). Requires `amount`. Providers keep it within their limits (Paystack 15 minutes–8 hours, PalmPay 30 minutes–24 hours; Fincra sets its own), so read `details.expires_at`."
+          },
           "metadata": {
             "type": "object",
-            "additionalProperties": true
+            "additionalProperties": true,
+            "description": "Create-time inputs for permanent NGN accounts: `bvn` or `nin` (11 digits), or `cac_number` for PalmPay business customers. These are never stored or returned."
           }
         }
       },
@@ -4042,6 +4111,16 @@
           },
           "mobile_money_code": {
             "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "example": "250000",
+            "description": "Temporary accounts: the exact amount the payer must send, in minor units. Can be higher than the requested amount when the provider adds its fee."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Temporary accounts: when the account stops accepting money."
           }
         }
       },

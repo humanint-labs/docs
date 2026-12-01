@@ -56,6 +56,15 @@ Keep a secure backup of the private key. After save, Capisum will not show it ag
 
 If PalmPay returns a signature / sign error, the private key in Capisum usually does not match the public key uploaded to PalmPay. Confirm they are a pair (same modulus) before reconnecting.
 
+## Virtual Accounts
+
+PalmPay issues NGN [Virtual Accounts](/guides/pay-ins#account-types) through Capisum. Ask PalmPay to enable the products you need first:
+
+- **Permanent** (static virtual accounts): send `metadata.bvn` or `metadata.nin`, or `metadata.cac_number` for business customers. In the PalmPay portal, set the virtual account notify URL to your Capisum PalmPay webhook URL (`https://capisum.com/webhooks/palmpay/{credentialId}`) so deposits reach Capisum.
+- **Temporary** (Pay with Bank Transfer): send `amount` (at least ₦100) and optionally `expires_in`. PalmPay keeps expiry between 30 minutes and 24 hours. Capisum sends its webhook URL on each order, so there is nothing to configure.
+
+PalmPay's sandbox cannot receive bank transfers. Contact PalmPay support to test deposits.
+
 ## PalmPay platform public key
 
 Separately, copy **PalmPay’s platform public key** from the PalmPay merchant portal → Open API / developer settings (shown near your App ID) into Capisum (Credentials section on the connect screen).
