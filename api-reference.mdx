@@ -36,8 +36,8 @@ Successful responses wrap the resource in `data`, alongside a `meta` object that
 | Providers | `GET /v1/providers`, `GET /v1/providers/{slug}/status`, `GET /v1/providers/{slug}/balance`, `POST /v1/verify/account` |
 | Reference & capabilities | `GET /v1/reference/banks`, `GET /v1/payouts/capabilities` |
 | Customers | `POST /v1/customers`, `GET /v1/customers`, `GET /v1/customers/{id}` |
-| Virtual Accounts | `POST /v1/pay-in-destinations`, `GET /v1/pay-in-destinations`, `GET /v1/pay-in-destinations/{id}` |
-| Transactions | `POST /v1/transactions/payout`, `POST /v1/transactions/pay-in/merchant-wallet`, `POST /v1/transactions/pay-in/customer-wallet`, `GET /v1/transactions`, `GET /v1/transactions/ref/{reference}`, `GET /v1/transactions/{id}`, `POST /v1/transactions/{id}/verify` |
+| Virtual Accounts (and crypto addresses) | `POST /v1/pay-in-destinations`, `GET /v1/pay-in-destinations`, `GET /v1/pay-in-destinations/{id}` |
+| Transactions | `POST /v1/transactions/payout`, `POST /v1/transactions/pay-in/merchant-wallet`, `POST /v1/transactions/pay-in/customer-wallet` (deprecated), `GET /v1/transactions`, `GET /v1/transactions/ref/{reference}`, `GET /v1/transactions/{id}`, `POST /v1/transactions/{id}/verify` |
 | Off-ramp | `POST /v1/offramp/quote`, `POST /v1/offramp`, `GET /v1/offramp/{id}`, `GET /v1/offramp/{id}/status` |
 
 Open an endpoint in the sidebar for its parameters, request and response schemas, and a playground you can call with your key.

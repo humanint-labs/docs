@@ -13,7 +13,8 @@ Capisum also supports crypto wallet deposit addresses as another pay-in rail. Bo
 | Shape | Use when | Endpoints |
 | --- | --- | --- |
 | **Virtual Accounts** | Customer sends fiat via bank transfer | Customers + `POST /v1/pay-in-destinations` |
-| **Crypto wallet** | Customer sends crypto on-chain | Merchant / customer wallet pay-in |
+| **Crypto address** | Customer sends crypto on-chain | Customers + `POST /v1/pay-in-destinations` (`crypto_address`) |
+| **Merchant wallet** | Crypto into your own wallet, no customer | `POST /v1/transactions/pay-in/merchant-wallet` |
 
 ## Virtual Accounts (fiat)
 
@@ -49,7 +50,9 @@ Yativo typically needs `email`, `phone` (E.164), and `country` before a destinat
 
 [`POST /v1/pay-in-destinations`](/api-reference)
 
-`type` is `bank_account` only on this endpoint. Crypto addresses use the wallet pay-in endpoints below.
+Send `type: bank_account` for a Virtual Account. For crypto addresses, see [Crypto deposit addresses](#crypto-deposit-addresses) below.
+
+You don't need to pass `provider`. When you leave it out, Capisum uses your pay-in routing for the currency. Pass `provider` only to choose one explicitly.
 
 **Yativo** (BRL, MXN/MXNBASE, USD/USDBASE, EUR/EURBASE):
 
@@ -149,18 +152,66 @@ List or fetch destinations with [`GET /v1/pay-in-destinations`](/api-reference) 
 
 When the user pays into the Virtual Account, Capisum matches the provider webhook to the destination, creates a `pay_in` transaction, and sends you `transaction.settled` (or `transaction.failed`).
 
-## Crypto wallet deposit addresses
+## Crypto deposit addresses
 
-Providers: **Quidax** and **Bitnob**. These endpoints mint a deposit address and return a Capisum transaction immediately. They do **not** go through Virtual Account destinations (`/v1/pay-in-destinations`).
+Providers: **Quidax** and **Bitnob**. A crypto address works like a permanent Virtual Account: you create it once for a customer, and every deposit to it becomes its own `pay_in` transaction linked to the destination and the customer.
 
-| Endpoint | Who owns the funds |
-| --- | --- |
-| [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference) | Merchant wallet |
-| [`POST /v1/transactions/pay-in/customer-wallet`](/api-reference) | Customer-attributed wallet / sub-account |
+### 1. Create a customer with an email
 
-Both require `X-Idempotency-Key`, `amount` (8-decimal minor units for crypto), `network` (for example `trc20`), and usually `provider`.
+Use the same [`POST /v1/customers`](/api-reference) call as above. The customer needs an `email`. Bitnob tags the address with it. Quidax issues the address on a sub-account; by default Capisum gives that sub-account a generated email on your own domain (`<customer id>@<your domain>`), so the customer's real email is not sent to Quidax. Until you set a domain, the customer's real email is used. Set the domain, or switch to the real email permanently, in the dashboard under **Providers → Quidax → Pay-ins**.
 
-**Merchant wallet**
+### 2. Create a crypto address
+
+[`POST /v1/pay-in-destinations`](/api-reference) with `type: crypto_address`, the asset as `currency`, and the chain as `network`:
+
+```bash
+curl -X POST "$CAPISUM_BASE_URL/v1/pay-in-destinations" \
+  -H "Authorization: Bearer $CAPISUM_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e",
+    "type": "crypto_address",
+    "currency": "USDT",
+    "network": "trc20",
+    "provider": "quidax"
+  }'
+```
+
+```json
+{
+  "data": {
+    "id": "pid_9a4c2f7b1e8d0a3c5b6f2e",
+    "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e",
+    "type": "crypto_address",
+    "currency": "USDT",
+    "status": "active",
+    "reusable": true,
+    "provider": "quidax",
+    "details": { "address": "TXYZabc123…", "network": "trc20" },
+    "rails": ["crypto"]
+  }
+}
+```
+
+- `network` is required (for example `trc20`, `erc20`, `bep20`, `bitcoin`). `amount` is not accepted, because the address takes any amount.
+- Repeating the request for the same customer, provider, asset, and network returns the same address.
+- `details.destination_tag` appears on networks that need a memo or tag. The payer must include it.
+- If `status` is `pending`, the provider hasn't issued the address string yet. Capisum fills it in as soon as the provider reports it; read the destination again with [`GET /v1/pay-in-destinations/{id}`](/api-reference) before showing it to the payer.
+- To list a customer's addresses, call `GET /v1/pay-in-destinations?type=crypto_address&customer_id=…`.
+
+### 3. Wait for deposits
+
+Each deposit creates a `pay_in` transaction with `pay_in_destination_id` and `customer_id` set, and you receive `transaction.settled` once the provider confirms it.
+
+There is no minimum: every confirmed deposit settles, whatever the amount.
+
+<Note>
+With Quidax, money sent to a customer's address lands in that customer's sub-account inside your Quidax account. By default Capisum moves each settled deposit to your main Quidax account so you can see it and pay out from it. Amounts too small to move (under 0.00005) stay in the sub-account. You can turn this off in the dashboard under **Providers → Quidax → Pay-ins**. The move doesn't create a new transaction or webhook. With Bitnob, deposits already land in your main balance.
+</Note>
+
+### Merchant wallet pay-in
+
+To receive crypto into your own wallet without a customer, use [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference). It returns a transaction straight away and requires `X-Idempotency-Key`, `amount` (8-decimal minor units), `network`, and usually `provider`:
 
 ```bash
 curl -X POST "$CAPISUM_BASE_URL/v1/transactions/pay-in/merchant-wallet" \
@@ -175,26 +226,11 @@ curl -X POST "$CAPISUM_BASE_URL/v1/transactions/pay-in/merchant-wallet" \
   }'
 ```
 
-**Customer wallet** (requires `customer.email`):
+<Warning>
+`POST /v1/transactions/pay-in/customer-wallet` is deprecated. It still works, but new integrations should create a `crypto_address` destination for the customer instead.
+</Warning>
 
-```bash
-curl -X POST "$CAPISUM_BASE_URL/v1/transactions/pay-in/customer-wallet" \
-  -H "Authorization: Bearer $CAPISUM_API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "X-Idempotency-Key: payin-customer-123" \
-  -d '{
-    "amount": "500000000",
-    "asset": "usdt",
-    "network": "trc20",
-    "provider": "bitnob",
-    "customer": {
-      "email": "ada@example.com",
-      "name": "Ada Okafor"
-    }
-  }'
-```
-
-The response includes a `deposit` object telling the payer where to send funds:
+Every crypto `pay_in` transaction carries a `deposit` object saying where it was paid:
 
 ```json
 "deposit": {

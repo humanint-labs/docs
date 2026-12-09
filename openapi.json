@@ -54,7 +54,7 @@
     },
     {
       "name": "Virtual Accounts",
-      "description": "Create and manage Virtual Account destinations (fiat pay-in via bank details). API paths remain /v1/pay-in-destinations."
+      "description": "Create and manage pay-in destinations: Virtual Accounts (fiat via bank details) and crypto deposit addresses. API paths remain /v1/pay-in-destinations."
     }
   ],
   "paths": {
@@ -574,12 +574,13 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Generate a crypto deposit address attributed to `customer.email` (Quidax sub-account or Bitnob customer-linked address). `customer.name` is optional.\n\nSend `asset` (e.g. `usdt`), `network` (e.g. `trc20`), and `customer.email`. Amounts are 8-decimal minor units (for example, `500000000` = 5 USDT). The address is returned on `deposit`, with `deposit.wallet` = `customer_wallet`. Listen for webhooks; `transaction.settled` confirms the deposit.\n\nRequires `X-Idempotency-Key`.",
+        "description": "**Deprecated.** Use `POST /v1/pay-in-destinations` with `type: crypto_address` instead: it ties the address to a Capisum customer, reuses it for every deposit, and lists it with the customer's other destinations. This endpoint keeps working.\n\nGenerate a crypto deposit address attributed to `customer.email` (Quidax sub-account or Bitnob customer-linked address). `customer.name` is optional.\n\nSend `asset` (e.g. `usdt`), `network` (e.g. `trc20`), and `customer.email`. Amounts are 8-decimal minor units (for example, `500000000` = 5 USDT). The address is returned on `deposit`, with `deposit.wallet` = `customer_wallet`. Listen for webhooks; `transaction.settled` confirms the deposit.\n\nRequires `X-Idempotency-Key`.",
         "security": [
           {
             "apiKeyAuth": []
           }
         ],
+        "deprecated": true,
         "parameters": [
           {
             "in": "header",
@@ -1189,7 +1190,7 @@
         "tags": [
           "Virtual Accounts"
         ],
-        "summary": "Create Virtual Account destination",
+        "summary": "Create pay-in destination",
         "operationId": "post_v1_pay-in-destinations",
         "responses": {
           "200": {
@@ -1215,7 +1216,7 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Create a Virtual Account where a customer can send fiat. Virtual Accounts are Capisum’s supported fiat pay-in method today. Capisum resolves the provider, creates or reuses the provider's customer record, checks verification, then returns normalized bank account details you can display directly.\n\n`type: bank_account` is the only destination type on this endpoint today. Yativo covers BRL, MXN/MXNBASE, USD/USDBASE, and EUR/EURBASE. Fincra covers NGN (requires `metadata.bvn`), GHS, and KES. Flutterwave, Paystack, and PalmPay cover NGN. Crypto deposit addresses use POST /v1/transactions/pay-in/merchant-wallet or POST /v1/transactions/pay-in/customer-wallet.\n\n**Account types.** A *permanent* account is reusable for any amount. Most providers need the customer's BVN in `metadata.bvn` (Flutterwave and PalmPay also accept `metadata.nin`; PalmPay business customers send `metadata.cac_number`; Paystack needs only the customer's email for most businesses). A *temporary* account collects one payment: send `amount` (minor units) and optionally `expires_in` (seconds, default 3600); no BVN is needed and `reusable` is false. `details.amount` is what the payer must send (Paystack can add its fee) and `details.expires_at` is when the account stops accepting money; providers keep expiry within their own limits. Temporary accounts are available on Fincra (NGN, whole naira), Flutterwave, Paystack, and PalmPay (minimum ₦100); providers that do not issue them return 400.\n\nWhen the provider still needs the customer to finish verification, the response returns `status: verification_required`. Submit KYC with `POST /v1/customers/{id}/kyc` (primary), or use `verification_url` only when the provider exposes a hosted fallback, then retry.\n\nPermanent destinations are reusable: repeating the same request for the same customer, provider, type, and currency returns the existing active destination rather than creating another. Requests with `amount` always create a new temporary account.",
+        "description": "Create somewhere a customer can send money in: a Virtual Account (`type: bank_account`) or a crypto deposit address (`type: crypto_address`). Create the customer first with `POST /v1/customers`. Capisum resolves the provider, creates or reuses the provider's customer record, checks verification, then returns normalized details you can display directly.\n\n**Virtual Accounts (`bank_account`).** Yativo covers BRL, MXN/MXNBASE, USD/USDBASE, and EUR/EURBASE. Fincra covers NGN (requires `metadata.bvn`), GHS, and KES. Flutterwave, Paystack, and PalmPay cover NGN.\n\n**Crypto addresses (`crypto_address`).** Quidax and Bitnob. Send the asset as `currency` (for example `USDT`) and the chain as `network` (for example `trc20`). The customer needs an `email`: Quidax issues the address on a sub-account for that customer, and Bitnob tags it with the customer. Addresses are reusable and every deposit becomes its own `pay_in` transaction. `amount` is not accepted. If `status` is `pending`, the provider has not issued the address string yet; Capisum fills it in when the provider reports it, so read the destination again with `GET /v1/pay-in-destinations/{id}` before showing it. To receive crypto into the merchant's own wallet with no customer, use `POST /v1/transactions/pay-in/merchant-wallet`.\n\n**Account types.** A *permanent* account is reusable for any amount. Most providers need the customer's BVN in `metadata.bvn` (Flutterwave and PalmPay also accept `metadata.nin`; PalmPay business customers send `metadata.cac_number`; Paystack needs only the customer's email for most businesses). A *temporary* account collects one payment: send `amount` (minor units) and optionally `expires_in` (seconds, default 3600); no BVN is needed and `reusable` is false. `details.amount` is what the payer must send (Paystack can add its fee) and `details.expires_at` is when the account stops accepting money; providers keep expiry within their own limits. Temporary accounts are available on Fincra (NGN, whole naira), Flutterwave, Paystack, and PalmPay (minimum ₦100); providers that do not issue them return 400.\n\nWhen the provider still needs the customer to finish verification, the response returns `status: verification_required`. Submit KYC with `POST /v1/customers/{id}/kyc` (primary), or use `verification_url` only when the provider exposes a hosted fallback, then retry.\n\nPermanent destinations are reusable: repeating the same request for the same customer, provider, type, currency, and (crypto) network returns the existing active destination rather than creating another. Requests with `amount` always create a new temporary account.",
         "security": [
           {
             "apiKeyAuth": []
@@ -1236,7 +1237,7 @@
         "tags": [
           "Virtual Accounts"
         ],
-        "summary": "List Virtual Account destinations",
+        "summary": "List pay-in destinations",
         "operationId": "get_v1_pay-in-destinations",
         "responses": {
           "200": {
@@ -1253,7 +1254,7 @@
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "description": "List Virtual Account destinations, optionally filtered by customer. Results are cursor-paginated.",
+        "description": "List Virtual Accounts and crypto addresses, optionally filtered by customer or type. Results are cursor-paginated.",
         "security": [
           {
             "apiKeyAuth": []
@@ -1299,7 +1300,8 @@
             "schema": {
               "type": "string",
               "enum": [
-                "bank_account"
+                "bank_account",
+                "crypto_address"
               ]
             }
           },
@@ -1338,7 +1340,7 @@
         "tags": [
           "Virtual Accounts"
         ],
-        "summary": "Get Virtual Account destination by ID",
+        "summary": "Get pay-in destination by ID",
         "operationId": "get_v1_pay-in-destinations_id",
         "responses": {
           "200": {
@@ -3182,6 +3184,14 @@
             "type": "object",
             "additionalProperties": true
           },
+          "routing": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransactionRouting"
+              }
+            ]
+          },
           "customer_email": {
             "type": "string",
             "nullable": true
@@ -3209,6 +3219,138 @@
             "type": "string",
             "format": "uri",
             "description": "Present on pay-in create responses when the provider returns a checkout URL."
+          }
+        }
+      },
+      "TransactionRouting": {
+        "type": "object",
+        "description": "How Capisum routed this payout: the provider plan frozen when the payout was created, plus `events`, the failover decisions taken since. `null` for transactions created without a routing decision.",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "respect_api_provider",
+              "enforce_dashboard_routing"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "type_default",
+              "currency_default",
+              "global_default",
+              "request_provider",
+              "eligible_provider"
+            ],
+            "description": "What chose the provider: a routing rule, a default, or the `provider` sent in the request."
+          },
+          "rule_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "selected_provider": {
+            "type": "string",
+            "description": "Provider chosen first."
+          },
+          "fallback_providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ordered fallbacks."
+          },
+          "failure_action": {
+            "type": "string",
+            "enum": [
+              "pause",
+              "retry_same",
+              "failover"
+            ],
+            "description": "What the routing rule does when a provider fails this payout."
+          },
+          "request_provider": {
+            "type": "string",
+            "nullable": true
+          },
+          "request_provider_overridden": {
+            "type": "boolean"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Selected provider, then fallbacks."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionRoutingEvent"
+            },
+            "description": "Failover decisions, oldest first. Empty when the payout went to its first provider without incident."
+          }
+        }
+      },
+      "TransactionRoutingEvent": {
+        "type": "object",
+        "required": [
+          "at",
+          "type"
+        ],
+        "description": "One routing decision. Contains only Capisum enums, provider slugs, attempt numbers and timestamps: never provider messages, raw responses, recipient details or credentials. Unknown values are omitted, so treat every field except `at` and `type` as optional.",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "provider_skipped",
+              "failover",
+              "providers_unavailable",
+              "candidates_exhausted",
+              "follow_up_held",
+              "late_success",
+              "duplicate_risk",
+              "reversed"
+            ],
+            "description": "`provider_skipped`: a provider was passed over before sending. `failover`: the payout moved to the next provider. `providers_unavailable`: every remaining provider was temporarily unavailable; the payout waits for review. `candidates_exhausted`: every configured provider was tried. `follow_up_held`: a provider reported failure but Capisum could not prove no money moved, so it did not retry automatically. `late_success`: a provider confirmed success for an attempt Capisum had treated as failed or superseded. `duplicate_risk`: more than one attempt may have paid out; reconcile with the providers. `reversed`: the provider reversed an attempt after it succeeded and the funds returned to your provider balance. If no other attempt paid, the payout moves from `completed` to `refunded`."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "from_provider": {
+            "type": "string"
+          },
+          "to_provider": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "circuit_open",
+              "provider_down",
+              "not_connected",
+              "unsupported_destination",
+              "confirmed_failure",
+              "not_dispatched",
+              "documented_refusal",
+              "review_required",
+              "failure_not_guaranteed_final",
+              "prior_attempt_unverified",
+              "another_attempt_succeeded",
+              "another_attempt_in_flight"
+            ]
+          },
+          "error_code": {
+            "type": "string",
+            "description": "Normalized Capisum payout error code, when one applies (e.g. `INSUFFICIENT_FUNDS`)."
+          },
+          "attempt_number": {
+            "type": "integer",
+            "minimum": 1
           }
         }
       },
@@ -4033,12 +4175,14 @@
           },
           "currency": {
             "type": "string",
-            "example": "MXN"
+            "example": "MXN",
+            "description": "Fiat currency for `bank_account`; the asset (for example `USDT`) for `crypto_address`."
           },
           "type": {
             "type": "string",
             "enum": [
-              "bank_account"
+              "bank_account",
+              "crypto_address"
             ]
           },
           "provider": {
@@ -4046,11 +4190,16 @@
             "example": "yativo",
             "description": "Optional. Omit to let Capisum routing rules choose a pay-in provider."
           },
+          "network": {
+            "type": "string",
+            "example": "trc20",
+            "description": "Required for `crypto_address` (for example `trc20`, `erc20`, `bep20`, `bitcoin`). Not allowed for `bank_account`."
+          },
           "amount": {
             "type": "integer",
             "minimum": 1,
             "example": 250000,
-            "description": "Temporary account: exact amount to collect, in minor units. Omit for a permanent account."
+            "description": "`bank_account` only. Temporary account: exact amount to collect, in minor units. Omit for a permanent account."
           },
           "expires_in": {
             "type": "integer",
@@ -4149,7 +4298,8 @@
           "type": {
             "type": "string",
             "enum": [
-              "bank_account"
+              "bank_account",
+              "crypto_address"
             ]
           },
           "currency": {

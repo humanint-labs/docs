@@ -29,7 +29,7 @@ Eight providers are integrated and configurable in Capisum today. Refunds are no
 | Bitnob | `bitnob` | — (crypto wallet) | Yes | — | Yes | Yes (NGN bank; GHS MoMo) | Fiat NGN/GHS/KES (wallet-funded); crypto payout BTC/USDT/USDC; merchant + customer-attributed pay-in |
 | Harbor | `harbor` | — | — | Yes | — | — | Current off-ramp provider (stablecoin → fiat) |
 
-All payout providers share the same Capisum payout state machine: queued submission, per-attempt provider transfer references, webhook matching, and verify-before-retry. **Virtual Accounts** (Capisum’s supported fiat pay-in method) use [Customers](/guides/pay-ins) and [`POST /v1/pay-in-destinations`](/guides/pay-ins). Crypto wallet pay-in uses the merchant/customer wallet endpoints. See [Virtual Accounts](/guides/pay-ins).
+All payout providers share the same Capisum payout state machine: queued submission, per-attempt provider transfer references, webhook matching, and verify-before-retry. **Virtual Accounts** (Capisum’s supported fiat pay-in method) use [Customers](/guides/pay-ins) and [`POST /v1/pay-in-destinations`](/guides/pay-ins). Crypto pay-in uses the same endpoint with `type: crypto_address`, or the merchant wallet endpoint. See [Virtual Accounts](/guides/pay-ins).
 
 ### Fincra (`fincra`)
 
@@ -144,10 +144,12 @@ Crypto deposits and withdrawals, NGN bank payouts, wallet balances, and NGN acco
 | Conversion | Not shipped yet |
 | Refunds | Not available |
 
-Crypto payouts use top-level `currency` (for example `BTC`) with `destination.type = crypto_wallet`, `destination.address`, and `destination.network`. NGN bank payouts use `destination.bank_id` from [`GET /v1/reference/banks`](/api-reference). Crypto wallet pay-ins have two named endpoints:
+Crypto payouts use top-level `currency` (for example `BTC`) with `destination.type = crypto_wallet`, `destination.address`, and `destination.network`. NGN bank payouts use `destination.bank_id` from [`GET /v1/reference/banks`](/api-reference). Crypto pay-ins come in two shapes:
 
+- **Customer address** — [`POST /v1/pay-in-destinations`](/guides/pay-ins#crypto-deposit-addresses) with `type: crypto_address` and `network`. A reusable address on a Quidax sub-account for the customer's email.
 - **Merchant wallet pay-in** — [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference). Deposit address on the merchant Quidax account. Customer is optional Capisum metadata.
-- **Customer wallet pay-in** — [`POST /v1/transactions/pay-in/customer-wallet`](/api-reference). Deposit address on a Quidax sub-account. Requires `customer.email`. `customer.name` is optional.
+
+`POST /v1/transactions/pay-in/customer-wallet` is deprecated in favour of customer addresses.
 
 The response `deposit` object includes the address to fund and `deposit.wallet` (`merchant_wallet` or `customer_wallet`). Crypto amounts use 8 decimal minor units; NGN uses 2. Fetch wallet balances with [`GET /v1/providers/quidax/balance`](/api-reference). Verify NGN accounts with [`POST /v1/verify/account`](/guides/account-verification) and `provider: "quidax"`.
 
@@ -164,10 +166,10 @@ Crypto-funded fiat bank payouts (wallet-funded / offchain), on-chain crypto with
 | Crypto wallet pay-in | Available (BTC / USDT / USDC deposit addresses) |
 | Refunds | Not available |
 
-Crypto wallet pay-ins use the same Capisum endpoints as Quidax:
+Crypto pay-ins use the same Capisum endpoints as Quidax:
 
+- **Customer address** — [`POST /v1/pay-in-destinations`](/guides/pay-ins#crypto-deposit-addresses) with `type: crypto_address`. Capisum creates or reuses a Bitnob customer for the customer's email, then generates a reusable address tagged with it. Deposits still credit the company Bitnob balance — this is attribution, not an isolated sub-wallet.
 - **Merchant wallet** — [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference). Company Bitnob deposit address (no customer link).
-- **Customer wallet** — [`POST /v1/transactions/pay-in/customer-wallet`](/api-reference). Capisum creates or reuses a Bitnob customer for `customer.email`, then generates an address with that email for attribution. Deposits still credit the company Bitnob balance — this is attribution, not an isolated sub-wallet.
 
 Fiat payouts debit your Bitnob crypto wallet (USDT by default, or the `payoutFromAsset` you configure). Crypto payouts debit the matching asset wallet. Keep the relevant wallet funded before sending.
 
