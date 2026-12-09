@@ -122,28 +122,28 @@ Example: Yativo USD uses `type: bank_account` and `rail: ach`. Fincra GHS MoMo u
 
 Set `provider` to route explicitly, or omit it so Capisum applies your dashboard routing defaults/rules. Validation always runs against the **resolved** provider + country + currency + rail.
 
-### Failover and the `routing` object
+### Backup providers and the `routing` object
 
-A routing rule can list fallback providers and set what happens when a provider fails a payout. Capisum puts financial correctness ahead of availability:
+A routing rule can list backup providers. Capisum uses them **only before a payout is sent**, the same way for every currency and payment network:
 
-- **Before sending**, Capisum skips providers that are down, have an open circuit or are disconnected, and uses the next fallback.
-- **A refusal is failed over only when Capisum can prove the payout never reached the provider.** Errors a provider returns after receiving a payout are never failed over automatically, because no provider documents them as a guarantee that nothing was created.
-- **After a provider reports a sent payout as failed**, Capisum holds the payout in `manual_review` by default rather than retrying with a new reference. You can change this in the dashboard's routing settings, but automatic follow-up applies only to providers whose documentation guarantees a failed payout never pays out. Before any follow-up attempt, Capisum re-checks every earlier attempt with its provider.
+- **Before sending**, Capisum skips providers that are down, have an open circuit, are disconnected, can't pay this destination, or whose balance it can see is below the payout amount, and uses the next backup. A balance Capisum can't read never blocks a provider. Provider fees aren't included, so a provider can still refuse a payout for low balance.
+- **A refusal moves to a backup only when the payout never reached the provider.**
+- **You choose which of these apply.** In the dashboard's routing settings you can turn off backups for an unavailable provider (the payout then waits for review), for a low balance, or for a refusal before sending (the payout then fails). A disconnected provider, or one that can't pay the destination, is always passed over.
+- **Once a payout reaches a provider, it stays with that provider.** No provider guarantees that a payout it reports as failed never pays the recipient, so Capisum never retries it under a new reference or moves it to another provider automatically. A sent payout the provider reports as failed waits in `manual_review`. You can retry it from review once the provider's settle window has passed (60 minutes by default). Before any retry, Capisum re-checks the earlier attempt with its provider.
 - **A provider success always wins.** If a provider confirms success after Capisum treated the attempt as failed, the payout moves to `completed`. If more than one attempt may have paid out, Capisum records a `duplicate_risk` event and alerts your team.
 - **Reversals after success are reflected.** If a provider reverses a completed payout, the funds return to your provider balance and the payout moves to `refunded` (you receive `transaction.refunded`). If another attempt already paid the recipient, the payout stays `completed`.
 - **Webhooks are not the only signal.** For three days after an attempt fails, and for three days after it succeeds, Capisum re-checks it with the provider, so a late success or reversal is caught even if the provider's webhook never arrives. A provider webhook that contradicts itself (for example a "successful" event whose status is still processing) leaves the payout in flight until the provider's API confirms the outcome.
 
-Payout transactions include `routing`: the provider plan frozen when the payout was created (`selected_provider`, `fallback_providers`, `failure_action`, `candidates`), plus `routing.events`, the failover decisions taken since, oldest first. Each event has `at` and `type` (`provider_skipped`, `failover`, `providers_unavailable`, `candidates_exhausted`, `follow_up_held`, `late_success`, `duplicate_risk`, `reversed`) and may have `provider`, `from_provider`, `to_provider`, `reason`, `error_code` and `attempt_number`. A `reversed` event means the provider reversed an attempt after it succeeded. Events never contain provider messages, raw responses or recipient details.
+Payout transactions include `routing`: the provider plan frozen when the payout was created (`selected_provider`, `fallback_providers`, `candidates`), plus `routing.events`, the routing decisions taken since, oldest first. Each event has `at` and `type` (`provider_skipped`, `failover`, `providers_unavailable`, `candidates_exhausted`, `follow_up_held`, `late_success`, `duplicate_risk`, `reversed`) and may have `provider`, `from_provider`, `to_provider`, `reason`, `error_code` and `attempt_number`. A `failover` event means the payout moved to a backup provider before anything was sent. A `reversed` event means the provider reversed an attempt after it succeeded. Events never contain provider messages, raw responses or recipient details.
 
 ```json
 "routing": {
   "selected_provider": "paystack",
   "fallback_providers": ["palmpay"],
-  "failure_action": "failover",
   "candidates": ["paystack", "palmpay"],
   "events": [
-    { "at": "2026-12-09T10:00:00.000Z", "type": "provider_skipped", "provider": "paystack", "reason": "circuit_open" },
-    { "at": "2026-12-09T10:00:00.000Z", "type": "failover", "from_provider": "paystack", "to_provider": "palmpay", "reason": "circuit_open" }
+    { "at": "2026-12-09T10:00:00.000Z", "type": "provider_skipped", "provider": "paystack", "reason": "insufficient_balance" },
+    { "at": "2026-12-09T10:00:00.000Z", "type": "failover", "from_provider": "paystack", "to_provider": "palmpay", "reason": "insufficient_balance" }
   ]
 }
 ```

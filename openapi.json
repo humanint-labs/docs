@@ -297,7 +297,7 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Resolve a bank account name through a connected provider that supports account resolution. `provider` is optional: omit it to use the dashboard account default, or enable Override request provider to ignore a sent provider. Use `bank_id` from `GET /v1/reference/banks` when possible. Supported for `fincra`, `paystack`, `flutterwave`, `palmpay`, and `quidax`.",
+        "description": "Resolve a bank account name before paying it. Verification is routed exactly like the payout that follows (same `currency`, `amount` and `provider` rules), so the provider that confirms the account is the provider that will send the payout. `provider` is optional: omit it to use your routing rules and defaults; with Override request provider enabled, a sent provider is ignored. Send `amount` when your routing rules depend on it. If the payout provider cannot verify accounts, the call fails with `UNSUPPORTED_OPERATION` instead of using another provider. Use `bank_id` from `GET /v1/reference/banks` when possible.",
         "security": [
           {
             "apiKeyAuth": []
@@ -2227,7 +2227,7 @@
         "properties": {
           "provider": {
             "type": "string",
-            "description": "Connected provider slug (for example, `palmpay` or `paystack`). Optional: when omitted, Capisum uses the dashboard account default. When Override request provider is enabled, this field is ignored.",
+            "description": "Connected provider slug (for example, `palmpay` or `paystack`). Optional: when omitted, Capisum picks the provider your payout routing would use for this currency and amount. When Override request provider is enabled, this field is ignored. Send the same value on the payout.",
             "example": "palmpay"
           },
           "account_number": {
@@ -2251,6 +2251,12 @@
             "maxLength": 3,
             "default": "NGN",
             "example": "NGN"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "description": "Optional. The payout amount in minor units, as you will send it on the payout. Send it when your routing rules depend on amount, so verification uses the same provider as the payout.",
+            "example": "500000"
           }
         }
       },
@@ -2266,7 +2272,8 @@
         "properties": {
           "provider": {
             "type": "string",
-            "example": "palmpay"
+            "example": "palmpay",
+            "description": "Provider that verified the account: the one your payout routing selects for this currency and amount."
           },
           "account_name": {
             "type": "string",
@@ -3224,7 +3231,7 @@
       },
       "TransactionRouting": {
         "type": "object",
-        "description": "How Capisum routed this payout: the provider plan frozen when the payout was created, plus `events`, the failover decisions taken since. `null` for transactions created without a routing decision.",
+        "description": "How Capisum routed this payout: the provider plan frozen when the payout was created, plus `events`, the routing decisions taken since. `null` for transactions created without a routing decision.",
         "properties": {
           "mode": {
             "type": "string",
@@ -3258,16 +3265,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Ordered fallbacks."
-          },
-          "failure_action": {
-            "type": "string",
-            "enum": [
-              "pause",
-              "retry_same",
-              "failover"
-            ],
-            "description": "What the routing rule does when a provider fails this payout."
+            "description": "Ordered backup providers, used only before anything is sent."
           },
           "request_provider": {
             "type": "string",
@@ -3288,7 +3286,7 @@
             "items": {
               "$ref": "#/components/schemas/TransactionRoutingEvent"
             },
-            "description": "Failover decisions, oldest first. Empty when the payout went to its first provider without incident."
+            "description": "Routing decisions, oldest first. Empty when the payout went to its first provider without incident."
           }
         }
       },
@@ -3316,7 +3314,7 @@
               "duplicate_risk",
               "reversed"
             ],
-            "description": "`provider_skipped`: a provider was passed over before sending. `failover`: the payout moved to the next provider. `providers_unavailable`: every remaining provider was temporarily unavailable; the payout waits for review. `candidates_exhausted`: every configured provider was tried. `follow_up_held`: a provider reported failure but Capisum could not prove no money moved, so it did not retry automatically. `late_success`: a provider confirmed success for an attempt Capisum had treated as failed or superseded. `duplicate_risk`: more than one attempt may have paid out; reconcile with the providers. `reversed`: the provider reversed an attempt after it succeeded and the funds returned to your provider balance. If no other attempt paid, the payout moves from `completed` to `refunded`."
+            "description": "`provider_skipped`: a provider was passed over before sending (down, circuit open, not connected, destination not supported, or its balance was known to be too low). `failover`: the payout moved to a backup provider. This only happens before anything was sent: once a payout reaches a provider it stays there. `providers_unavailable`: every remaining provider was temporarily unavailable; the payout waits for review. `candidates_exhausted`: every configured provider was tried. `follow_up_held`: a provider reported a sent payout failed. No provider guarantees a failed payout never pays, so Capisum does not retry it or move it to another provider automatically; it waits for review. `late_success`: a provider confirmed success for an attempt Capisum had treated as failed or superseded. `duplicate_risk`: more than one attempt may have paid out; reconcile with the providers. `reversed`: the provider reversed an attempt after it succeeded and the funds returned to your provider balance. If no other attempt paid, the payout moves from `completed` to `refunded`."
           },
           "provider": {
             "type": "string"
@@ -3334,10 +3332,8 @@
               "provider_down",
               "not_connected",
               "unsupported_destination",
-              "confirmed_failure",
+              "insufficient_balance",
               "not_dispatched",
-              "documented_refusal",
-              "review_required",
               "failure_not_guaranteed_final",
               "prior_attempt_unverified",
               "another_attempt_succeeded",

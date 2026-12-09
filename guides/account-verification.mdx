@@ -37,6 +37,24 @@ Use `bank_id` from [`GET /v1/reference/banks`](/api-reference) whenever possible
 
 The `provider` field must match a provider connected in the same environment as your API key (staging or production).
 
+### Same provider as the payout
+
+Verification is routed exactly like the payout that follows it, so the provider that confirms the account is the provider that pays it. Capisum uses the same `currency`, the same routing rules and defaults, and the same Override request provider setting.
+
+- Omit `provider` to let your routing choose, or send the provider you will use on the payout.
+- If your routing rules depend on amount, send the payout `amount` (minor units) so verification picks the same provider.
+- The response's `provider` is the provider that verified the account. Send the same value on the payout to keep both on one provider.
+- If that provider can't verify accounts, the call fails with `UNSUPPORTED_OPERATION`. Capisum doesn't verify through a different provider.
+
+```json
+{
+  "account_number": "0123456789",
+  "bank_id": "ng.opay",
+  "currency": "NGN",
+  "amount": "500000"
+}
+```
+
 ### Response
 
 ```json
