@@ -52,7 +52,7 @@ Yativo typically needs `email`, `phone` (E.164), and `country` before a destinat
 
 Send `type: bank_account` for a Virtual Account. For crypto addresses, see [Crypto deposit addresses](#crypto-deposit-addresses) below.
 
-You don't need to pass `provider`. When you leave it out, Capisum uses your pay-in routing for the currency. Pass `provider` only to choose one explicitly.
+If you set a Virtual Account default for the currency in the dashboard, Capisum always uses it and you can omit `provider`. Without a default, pass `provider`. See [How Capisum picks the provider](/guides/providers#how-capisum-picks-the-provider).
 
 **Yativo** (BRL, MXN/MXNBASE, USD/USDBASE, EUR/EURBASE):
 
@@ -194,6 +194,7 @@ curl -X POST "$CAPISUM_BASE_URL/v1/pay-in-destinations" \
 ```
 
 - `network` is required (for example `trc20`, `erc20`, `bep20`, `bitcoin`). `amount` is not accepted, because the address takes any amount.
+- If you set a crypto wallet default for the asset in the dashboard, Capisum uses it instead of the request `provider`. See [How Capisum picks the provider](/guides/providers#how-capisum-picks-the-provider).
 - Repeating the request for the same customer, provider, asset, and network returns the same address.
 - `details.destination_tag` appears on networks that need a memo or tag. The payer must include it.
 - If `status` is `pending`, the provider hasn't issued the address string yet. Capisum fills it in as soon as the provider reports it; read the destination again with [`GET /v1/pay-in-destinations/{id}`](/api-reference) before showing it to the payer.

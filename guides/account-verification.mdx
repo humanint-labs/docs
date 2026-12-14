@@ -39,19 +39,17 @@ The `provider` field must match a provider connected in the same environment as 
 
 ### Same provider as the payout
 
-Verification is routed exactly like the payout that follows it, so the provider that confirms the account is the provider that pays it. Capisum uses the same `currency`, the same routing rules and defaults, and the same Override request provider setting.
+Verification picks its provider the same way as the payout that follows it, so the provider that confirms the account is the provider that pays it. If you set a payout default for the `currency` in the dashboard, Capisum uses it, even when you send a different `provider`. Otherwise Capisum uses the `provider` you send. See [How Capisum picks the provider](/guides/providers#how-capisum-picks-the-provider).
 
-- Omit `provider` to let your routing choose, or send the provider you will use on the payout.
-- If your routing rules depend on amount, send the payout `amount` (minor units) so verification picks the same provider.
-- The response's `provider` is the provider that verified the account. Send the same value on the payout to keep both on one provider.
+- With a payout default set, you can omit `provider`. Without one, send the provider you will use on the payout, or the call fails with `NO_ROUTE_FOUND`.
+- The response's `provider` is the provider that verified the account.
 - If that provider can't verify accounts, the call fails with `UNSUPPORTED_OPERATION`. Capisum doesn't verify through a different provider.
 
 ```json
 {
   "account_number": "0123456789",
   "bank_id": "ng.opay",
-  "currency": "NGN",
-  "amount": "500000"
+  "currency": "NGN"
 }
 ```
 
@@ -78,7 +76,7 @@ If the account cannot be resolved, Capisum returns a normalized `INVALID_ACCOUNT
 
 ## Get provider balance
 
-`GET /v1/providers/{slug}/balance` returns the connected provider wallet balance for the API key environment.
+`GET /v1/providers/{slug}/balance` returns the wallet balance of the provider in the path, for the API key environment. There is no default provider for balance calls: always name the provider. The query form `GET /v1/providers/balance?provider=<slug>` works the same way, and without `provider` it returns an error.
 
 Supported providers today:
 

@@ -42,12 +42,13 @@ Response headers may also include:
 | 400 | `VALIDATION_ERROR`, `INVALID_REQUEST`, `MISSING_IDEMPOTENCY_KEY`, `PAYOUT_RAIL_REQUIRED` |
 | 401 | `UNAUTHORIZED` |
 | 403 | `FORBIDDEN` |
-| 404 | `NOT_FOUND`, `TRANSACTION_NOT_FOUND`, `PROVIDER_NOT_CONNECTED` |
+| 404 | `NOT_FOUND`, `TRANSACTION_NOT_FOUND`, `PROVIDER_NOT_CONNECTED`, `NO_ROUTE_FOUND` |
 | 409 | `CONFLICT`, `ALREADY_EXISTS` |
 | 429 | `RATE_LIMIT_EXCEEDED` |
 | 502 | `PROVIDER_ERROR`, `PROVIDER_TIMEOUT` |
 | 503 | `SERVICE_UNAVAILABLE` |
 | 500 | `INTERNAL_ERROR` |
+| 501 | `NOT_IMPLEMENTED` |
 
 ## Common public API errors
 
@@ -58,12 +59,13 @@ Response headers may also include:
 | `PAYOUT_RAIL_REQUIRED` | Multiple payout rails match and `destination.rail` was omitted | No — pick a rail from `GET /v1/payouts/capabilities` (or set `type` so only one rail remains) |
 | `INVALID_STATUS_TRANSITION` | Retry requested while payout is still in flight | No — poll or verify first |
 | `TRANSACTION_NOT_FOUND` | Unknown transaction ID or reference | No |
-| `PROVIDER_NOT_CONNECTED` | Provider not connected for this environment | No — connect in dashboard |
-| `NO_ROUTE_FOUND` | No routing rule matches the payout | No — configure routing in dashboard |
+| `PROVIDER_NOT_CONNECTED` | The selected provider (your dashboard default or the request `provider`) isn't connected for this environment | No — connect it in the dashboard or change the default |
+| `NO_ROUTE_FOUND` | No dashboard default for this payment type and currency, and no `provider` in the request | No — set a default in the dashboard or pass `provider` ([how Capisum picks the provider](/guides/providers#how-capisum-picks-the-provider)) |
 | `PROVIDER_TIMEOUT` | Upstream provider timed out | Yes — retry verify or use idempotency |
 | `PROVIDER_ERROR` | Provider rejected the request | Depends on `retryable` field |
 | `PROVIDER_IP_NOT_WHITELISTED` | Provider blocked Capisum egress IP | No — whitelist Capisum static outbound IPs (see [Flutterwave](/guides/flutterwave) or [PalmPay](/guides/palmpay)) |
 | `RATE_LIMIT_EXCEEDED` | Too many requests | Yes — backoff and retry |
+| `NOT_IMPLEMENTED` | The endpoint isn't available yet, for example refunds (`POST /v1/transactions/{id}/refund`) | No |
 
 ## Validation errors
 

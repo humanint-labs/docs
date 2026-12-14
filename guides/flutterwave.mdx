@@ -1,7 +1,7 @@
 ---
 title: "Flutterwave"
 sidebarTitle: "Flutterwave"
-description: "Connect Flutterwave to Capisum with your v3 API keys: payouts, virtual accounts, checkout, balances, and account verification in NGN."
+description: "Connect Flutterwave to Capisum with your v3 API keys: payouts, virtual accounts, balances, and account verification in NGN."
 keywords: ["Flutterwave", "v3", "static IP", "IP allowlist", "transfers", "virtual account", "webhook", "verif-hash", "PROVIDER_IP_NOT_WHITELISTED"]
 icon: "wave-pulse"
 ---
@@ -18,7 +18,6 @@ Connect Flutterwave in the [dashboard](https://app.capisum.com/providers) with y
 | --- | --- | --- |
 | Payouts to Nigerian bank accounts | Available | [Payouts](/guides/payouts) |
 | Virtual Accounts, permanent and temporary | Available | [Pay-ins](/guides/pay-ins) |
-| Checkout (card and bank transfer) and refunds | Available with checkout sessions | — |
 | Account verification | Available | [Account verification](/guides/account-verification) |
 | Balance lookup | Available | [Providers](/guides/providers) |
 
@@ -64,7 +63,7 @@ In Flutterwave **Settings → Webhooks**:
    ```
 
 2. Set a **secret hash** and enter the same value in Capisum. Flutterwave sends it in the `verif-hash` header, and Capisum rejects any webhook without it.
-3. Enable webhooks for transfers and for charges (payments). Capisum uses them for payout updates, virtual account deposits, and checkout.
+3. Enable webhooks for transfers and for charges (payments). Capisum uses them for payout updates and virtual account deposits.
 
 Each Flutterwave connection has its own URL. Do not reuse another organization's URL. Capisum confirms every payment with Flutterwave before it settles, so a webhook alone never settles money.
 

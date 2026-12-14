@@ -65,6 +65,6 @@ Capisum is a unified integration layer for fintech providers. Adapters are added
 
 1. Create an account with the underlying provider and obtain API credentials.
 2. Open the [Capisum dashboard](https://app.capisum.com) and connect the provider for staging or production.
-3. Configure routing rules and call [`POST /v1/transactions/payout`](/api-reference) (or future pay-in endpoints as they ship).
+3. Optionally set a default provider per currency in the dashboard, then call [`POST /v1/transactions/payout`](/api-reference). See [How Capisum picks the provider](/guides/providers#how-capisum-picks-the-provider).
 
 New adapters are announced in the docs and dashboard as they become connectable. This list describes the integration landscape Capisum targets—it is not a statement that every provider is available in your dashboard today.

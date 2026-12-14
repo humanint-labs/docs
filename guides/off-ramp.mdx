@@ -6,9 +6,9 @@ keywords: ["off-ramp", "crypto to fiat", "stablecoin", "USDC", "quote", "deposit
 icon: "arrow-right-arrow-left"
 ---
 
-Capisum **off-ramp** converts crypto to fiat bank settlement. You call Capisum only. Capisum selects the connected provider, generates deposit instructions, tracks status, and delivers [webhooks](/guides/webhooks) when the transfer settles or fails.
+Capisum **off-ramp** converts crypto to fiat bank settlement. You call Capisum only. Capisum calls the connected provider you name, generates deposit instructions, tracks status, and delivers [webhooks](/guides/webhooks) when the transfer settles or fails.
 
-Supported provider today: **OwlPay Harbor** (`provider: "harbor"`). Pass that slug (or rely on routing once configured). Do not call the provider’s APIs from your app.
+Supported provider today: **OwlPay Harbor** (`provider: "harbor"`). Pass that slug as `provider`; off-ramp has no dashboard default. Do not call the provider’s APIs from your app.
 
 ```text
 Create + verify customer

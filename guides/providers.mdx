@@ -6,13 +6,29 @@ keywords: ["providers", "Fincra", "Paystack", "Flutterwave", "PalmPay", "Quidax"
 icon: "plug"
 ---
 
-Use [`GET /v1/providers`](/api-reference) to list provider slugs Capisum can route to. Connect credentials in the [dashboard](https://app.capisum.com) before creating transactions. See the [provider network](/guides/provider-network) for the broader integration landscape.
+Use [`GET /v1/providers`](/api-reference) to list provider slugs Capisum supports. Connect credentials in the [dashboard](https://app.capisum.com) before creating transactions. See the [provider network](/guides/provider-network) for the broader integration landscape.
 
 <Note>
   The API returns the provider **catalog**, not your connected providers. Use [`GET /v1/providers/{slug}/status`](/api-reference) or the dashboard to confirm a provider is connected and healthy.
 </Note>
 
 After you connect a provider, Capisum shows a unique incoming webhook URL for that connection (`/webhooks/{provider}/{credentialId}`). Paste that URL in the provider dashboard. PalmPay is the exception: Capisum sets `notifyUrl` on every payout automatically.
+
+## How Capisum picks the provider
+
+You connect your own provider accounts, and Capisum sends each request to the provider you chose. For payouts, [account verification](/guides/account-verification), [Virtual Accounts](/guides/pay-ins) and [crypto addresses](/guides/pay-ins#crypto-deposit-addresses), Capisum picks the provider in this order:
+
+1. **Your dashboard default.** If you set a default provider in the [dashboard](https://app.capisum.com) for that payment type (payouts and Virtual Accounts per currency, crypto addresses per asset), Capisum always uses it, even when the request names a different `provider`.
+2. **The request `provider`.** With no default set, Capisum uses the `provider` you send.
+3. **Neither.** The request fails with `NO_ROUTE_FOUND` (HTTP 404). Set a default in the dashboard or pass `provider`.
+
+The chosen provider must be connected in the same environment as your API key. If it isn't, the request fails with `PROVIDER_NOT_CONNECTED`. Capisum doesn't skip a disconnected default or try another provider.
+
+Account verification uses your payout default for the `currency`, so the provider that verifies an account is the provider that pays it. Off-ramp quotes and provider balance calls have no dashboard default: always pass `provider`.
+
+<Note>
+  Capisum doesn't fail over to another provider. A payout stays with the provider that was selected.
+</Note>
 
 ## Available providers
 
@@ -23,7 +39,7 @@ Eight providers are integrated and configurable in Capisum today. Refunds are no
 | Fincra | `fincra` | Yes | Yes | — | Yes | Yes (NGN) | NGN/GHS/KES permanent and NGN temporary Virtual Accounts; NGN bank payouts; GHS/KES bank + mobile money |
 | Yativo | `yativo` | Yes | Yes | — | — | — | Fiat Virtual Accounts; multi-corridor payouts (NGN, USD ACH, MXN SPEI, BRL PIX, EUR SEPA, and more) |
 | Paystack | `paystack` | Yes | Yes | — | Yes | Yes (NGN) | NGN permanent and temporary Virtual Accounts; NGN bank; GHS bank + MoMo; KES MoMo only |
-| Flutterwave | `flutterwave` | Yes | Yes | — | Yes | Yes (NGN) | NGN: permanent and temporary Virtual Accounts, bank payouts, checkout |
+| Flutterwave | `flutterwave` | Yes | Yes | — | Yes | Yes (NGN) | NGN: permanent and temporary Virtual Accounts, bank payouts |
 | PalmPay | `palmpay` | Yes | Yes | — | Yes (NGN) | Yes (NGN) | NGN permanent and temporary Virtual Accounts; NGN bank payouts |
 | Quidax | `quidax` | — (crypto wallet) | Yes | — | Yes | Yes (NGN) | Crypto USDT, USDC, BTC, ETH, SOL, XLM; merchant + customer wallet pay-in |
 | Bitnob | `bitnob` | — (crypto wallet) | Yes | — | Yes | Yes (NGN bank; GHS MoMo) | Fiat NGN/GHS/KES (wallet-funded); crypto payout BTC/USDT/USDC; merchant + customer-attributed pay-in |
@@ -94,7 +110,7 @@ Payments platform, connected with your Flutterwave v3 API keys. NGN only on Capi
 | Virtual Accounts | Available (NGN, permanent and temporary) |
 | Account verification | Available (NGN) |
 | Balance lookup | Available (NGN) |
-| Checkout and refunds | Available with checkout sessions |
+| Refunds | Not available |
 
 #### Live setup
 
@@ -188,7 +204,7 @@ Off-ramp provider on Capisum (OwlPay Harbor). Use the Capisum off-ramp API — n
 
 Connect credentials in the dashboard, verify Capisum customers against this provider, then follow the Capisum quote → initiate → deposit → webhook flow.
 
-Set `"provider": "<slug>"` on [`POST /v1/transactions/payout`](/api-reference) to route explicitly, or omit it to use your organization's routing rules. See [Payout integration](/guides/payouts) for destination fields and examples.
+Set `"provider": "<slug>"` on [`POST /v1/transactions/payout`](/api-reference), or set a payout default for the currency in the dashboard. See [How Capisum picks the provider](#how-capisum-picks-the-provider). See [Payout integration](/guides/payouts) for destination fields and examples.
 
 **Check provider health**
 
