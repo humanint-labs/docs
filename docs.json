@@ -1,7 +1,7 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "name": "Capisum",
-  "description": "Capisum documentation for integrating and managing multiple payment providers through one unified API.",
+  "description": "Capisum developer docs: payouts, account verification, virtual accounts and crypto deposit addresses through the payment providers you connect, with one API.",
   "theme": "luma",
   "logo": {
     "light": "/logo/icon-light.svg",
@@ -81,10 +81,10 @@
             ]
           },
           {
-            "group": "Off-ramp",
-            "icon": "arrow-right-arrow-left",
+            "group": "Crypto addresses",
+            "icon": "bitcoin-sign",
             "pages": [
-              "guides/off-ramp"
+              "guides/crypto-addresses"
             ]
           },
           {
@@ -92,6 +92,7 @@
             "icon": "plug",
             "pages": [
               "guides/providers",
+              "guides/provider-onboarding",
               "guides/flutterwave",
               "guides/palmpay",
               "guides/provider-network"
@@ -120,6 +121,7 @@
           {
             "group": "Providers",
             "pages": [
+              "GET /v1/capabilities",
               "GET /v1/providers",
               "GET /v1/providers/{slug}/status",
               "GET /v1/providers/{slug}/balance",
@@ -147,20 +149,10 @@
             "pages": [
               "POST /v1/transactions/payout",
               "POST /v1/transactions/pay-in/merchant-wallet",
-              "POST /v1/transactions/pay-in/customer-wallet",
               "GET /v1/transactions",
               "GET /v1/transactions/ref/{reference}",
               "GET /v1/transactions/{id}",
               "POST /v1/transactions/{id}/verify"
-            ]
-          },
-          {
-            "group": "Off-ramp",
-            "pages": [
-              "POST /v1/offramp/quote",
-              "POST /v1/offramp",
-              "GET /v1/offramp/{id}",
-              "GET /v1/offramp/{id}/status"
             ]
           }
         ]

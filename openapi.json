@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Capisum API",
-    "description": "API for creating payouts, pay-ins, and off-ramps. Authenticate with an organization API key (`Authorization: Bearer cps_...`). The key's environment (staging or production) scopes provider credentials.\n\n**Shipped today:** Multi-corridor payouts, Virtual Accounts (fiat pay-in) / crypto pay-in, and crypto-to-fiat off-ramp.",
+    "description": "API for payouts, account verification, virtual accounts and crypto deposit addresses. Authenticate with an organization API key (`Authorization: Bearer cps_...`). The key's environment (staging or production) scopes provider credentials.\n\n**Shipped today:** Multi-corridor payouts, account verification, Virtual Accounts (fiat pay-in) and crypto deposit addresses.",
     "version": "1.0.0",
     "contact": {
       "name": "Capisum Support",
@@ -26,16 +26,7 @@
   ],
   "tags": [
     {
-      "name": "Conversion"
-    },
-    {
       "name": "Customers"
-    },
-    {
-      "name": "Off-ramp"
-    },
-    {
-      "name": "On-ramp"
     },
     {
       "name": "Payouts"
@@ -80,7 +71,37 @@
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "description": "Returns provider slugs Capisum can route to when connected in your workspace. Includes bank payout providers, crypto wallet pay-in/payout providers, and off-ramp.",
+        "description": "Returns the providers you can connect, what each supports, and `connected`: whether this workspace has it connected in the API key's environment. Includes payout providers and pay-in-only providers (for example Bitnob, `payout: false`).",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/capabilities": {
+      "get": {
+        "tags": [
+          "Providers"
+        ],
+        "summary": "List the services available to your workspace",
+        "operationId": "get_v1_capabilities",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitiesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "description": "Service-first view of what this workspace can do in the API key's environment: for each service (payout, account_verification, virtual_account, crypto_address) and currency or asset, the connected providers that support it and the dashboard default. When `default_provider` is set it is always used; otherwise send `provider` in the request.",
         "security": [
           {
             "apiKeyAuth": []
@@ -506,7 +527,7 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Generate a crypto deposit address on the merchant Quidax or Bitnob account. Funds settle to the merchant wallet. Customer is optional Capisum metadata.\n\nSend `asset` (e.g. `usdt`) and `network` (e.g. `trc20`). Amounts are 8-decimal minor units (for example, `500000000` = 5 USDT). The address is returned on `deposit`, with `deposit.wallet` = `merchant_wallet`. Listen for webhooks; `transaction.settled` confirms the deposit.\n\nRequires `X-Idempotency-Key`.",
+        "description": "Generate a crypto deposit address on the merchant Quidax or Bitnob account. Funds arrive in the merchant's own provider wallet. Customer is optional Capisum metadata.\n\nSend `asset` (e.g. `usdt`) and `network` (e.g. `trc20`). Amounts are 8-decimal minor units (for example, `500000000` = 5 USDT). The address is returned on `deposit`, with `deposit.wallet` = `merchant_wallet`. Listen for webhooks; `transaction.settled` confirms the deposit.\n\nRequires `X-Idempotency-Key`.",
         "security": [
           {
             "apiKeyAuth": []
@@ -539,75 +560,6 @@
             "lang": "bash",
             "label": "cURL",
             "source": "curl -X POST https://api.capisum.com/v1/transactions/pay-in/merchant-wallet \\\n  -H \"Authorization: Bearer cps_your_key\" \\\n  -H \"Content-Type: application/json\" \\\n  -H \"X-Idempotency-Key: payin-merchant-123\" \\\n  -d '{\n    \"amount\": \"500000000\",\n    \"asset\": \"usdt\",\n    \"network\": \"trc20\",\n    \"provider\": \"quidax\"\n  }'"
-          }
-        ]
-      }
-    },
-    "/v1/transactions/pay-in/customer-wallet": {
-      "post": {
-        "tags": [
-          "Transactions"
-        ],
-        "summary": "Create customer wallet pay-in",
-        "operationId": "post_v1_transactions_pay-in_customer-wallet",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "description": "**Deprecated.** Use `POST /v1/pay-in-destinations` with `type: crypto_address` instead: it ties the address to a Capisum customer, reuses it for every deposit, and lists it with the customer's other destinations. This endpoint keeps working.\n\nGenerate a crypto deposit address attributed to `customer.email` (Quidax sub-account or Bitnob customer-linked address). `customer.name` is optional.\n\nSend `asset` (e.g. `usdt`), `network` (e.g. `trc20`), and `customer.email`. Amounts are 8-decimal minor units (for example, `500000000` = 5 USDT). The address is returned on `deposit`, with `deposit.wallet` = `customer_wallet`. Listen for webhooks; `transaction.settled` confirms the deposit.\n\nRequires `X-Idempotency-Key`.",
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "deprecated": true,
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
-            },
-            "description": "Unique key for safe retries. Reusing a key returns the original transaction."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CustomerWalletPayInRequest"
-              }
-            }
-          }
-        },
-        "x-codeSamples": [
-          {
-            "lang": "bash",
-            "label": "cURL",
-            "source": "curl -X POST https://api.capisum.com/v1/transactions/pay-in/customer-wallet \\\n  -H \"Authorization: Bearer cps_your_key\" \\\n  -H \"Content-Type: application/json\" \\\n  -H \"X-Idempotency-Key: payin-customer-123\" \\\n  -d '{\n    \"amount\": \"500000000\",\n    \"asset\": \"usdt\",\n    \"network\": \"trc20\",\n    \"provider\": \"quidax\",\n    \"customer\": {\n      \"email\": \"ada@example.com\",\n      \"name\": \"Ada Okafor\"\n    }\n  }'"
           }
         ]
       }
@@ -1378,657 +1330,6 @@
           }
         ]
       }
-    },
-    "/v1/onramp/quote": {
-      "post": {
-        "tags": [
-          "On-ramp"
-        ],
-        "summary": "Create on-ramp quote",
-        "operationId": "post_v1_onramp_quote",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QuoteResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "description": "Price a fiat-to-crypto on-ramp. Amounts are source-asset minor units (NGN/GHS use 2 decimals; crypto uses 8). Requires `X-Idempotency-Key`. Reuse the same key to refresh an expired quote without creating a duplicate.",
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
-            },
-            "description": "Unique key for safe retries. Reusing a key returns or refreshes the original quote."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RampQuoteRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/onramp": {
-      "post": {
-        "tags": [
-          "On-ramp"
-        ],
-        "summary": "Initiate on-ramp",
-        "operationId": "post_v1_onramp",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RampTransactionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "description": "Start a fiat-to-crypto on-ramp from a quote. Returns payment instructions (bank account or mobile money). Settlement happens asynchronously via webhooks. Requires `X-Idempotency-Key`.",
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
-            },
-            "description": "Unique key for safe retries. Reusing a key returns the original transaction."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OnrampInitiateRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/onramp/{id}": {
-      "get": {
-        "tags": [
-          "On-ramp"
-        ],
-        "summary": "Get on-ramp",
-        "operationId": "get_v1_onramp_id",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RampTransactionResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ]
-      }
-    },
-    "/v1/onramp/{id}/status": {
-      "get": {
-        "tags": [
-          "On-ramp"
-        ],
-        "summary": "Get on-ramp status",
-        "operationId": "get_v1_onramp_id_status",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RampTransactionResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "description": "Poll the provider and return the latest Capisum status. Does not mark completion from provider acceptance alone.",
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ]
-      }
-    },
-    "/v1/onramp/{id}/otp": {
-      "post": {
-        "tags": [
-          "On-ramp"
-        ],
-        "summary": "Confirm on-ramp mobile money OTP",
-        "operationId": "post_v1_onramp_id_otp",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RampTransactionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "description": "Confirm a GHS mobile-money OTP after initiating an on-ramp with payment.type = mobile_money.",
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OnrampOtpRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/offramp/quote": {
-      "post": {
-        "tags": [
-          "Off-ramp"
-        ],
-        "summary": "Create off-ramp quote",
-        "operationId": "post_v1_offramp_quote",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QuoteResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "description": "Price a crypto-to-fiat off-ramp. Amounts are source-asset minor units. Requires `X-Idempotency-Key`. Current corridors require `network`, `source_country`, and `destination_country`. Supported provider today: `harbor` (OwlPay Harbor); pass it as `provider` (there is no dashboard default for off-ramp).",
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
-            },
-            "description": "Unique key for safe retries."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RampQuoteRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/offramp": {
-      "post": {
-        "tags": [
-          "Off-ramp"
-        ],
-        "summary": "Initiate off-ramp",
-        "operationId": "post_v1_offramp",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RampTransactionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "description": "Start a crypto-to-fiat off-ramp from a Capisum quote. Returns crypto deposit instructions; fiat settlement completes asynchronously via Capisum webhooks. Requires `X-Idempotency-Key`. Current corridors require an approved Capisum `customer_id`, `source.address`, and bank/beneficiary destination fields. Supported provider today: `harbor`.",
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
-            },
-            "description": "Unique key for safe retries."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OfframpInitiateRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/offramp/{id}": {
-      "get": {
-        "tags": [
-          "Off-ramp"
-        ],
-        "summary": "Get off-ramp",
-        "operationId": "get_v1_offramp_id",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RampTransactionResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ]
-      }
-    },
-    "/v1/offramp/{id}/status": {
-      "get": {
-        "tags": [
-          "Off-ramp"
-        ],
-        "summary": "Get off-ramp status",
-        "operationId": "get_v1_offramp_id_status",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RampTransactionResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ]
-      }
-    },
-    "/v1/conversion/quote": {
-      "post": {
-        "tags": [
-          "Conversion"
-        ],
-        "summary": "Create conversion quote",
-        "operationId": "post_v1_conversion_quote",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QuoteResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "description": "Price an asset-to-asset conversion with no bank collection or payout. Requires `X-Idempotency-Key`.",
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
-            },
-            "description": "Unique key for safe retries."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RampQuoteRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/conversion/execute": {
-      "post": {
-        "tags": [
-          "Conversion"
-        ],
-        "summary": "Execute conversion",
-        "operationId": "post_v1_conversion_execute",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RampTransactionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "description": "Execute a conversion quote. Status remains processing until the provider settles. Requires `X-Idempotency-Key`.",
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Idempotency-Key",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-zA-Z0-9_-]{1,128}$"
-            },
-            "description": "Unique key for safe retries."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConversionExecuteRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/conversion/{id}/status": {
-      "get": {
-        "tags": [
-          "Conversion"
-        ],
-        "summary": "Get conversion status",
-        "operationId": "get_v1_conversion_id_status",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RampTransactionResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "502": {
-            "$ref": "#/components/responses/ProviderError"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ]
-      }
     }
   },
   "components": {
@@ -2106,15 +1407,21 @@
               },
               "onramp": {
                 "type": "boolean",
-                "example": false
+                "example": false,
+                "deprecated": true,
+                "description": "Always false. On-ramp is not offered."
               },
               "offramp": {
                 "type": "boolean",
-                "example": false
+                "example": false,
+                "deprecated": true,
+                "description": "Always false. Off-ramp is not offered."
               },
               "conversion": {
                 "type": "boolean",
-                "example": false
+                "example": false,
+                "deprecated": true,
+                "description": "Always false. Conversion is not offered."
               }
             }
           },
@@ -2122,19 +1429,116 @@
             "type": "array",
             "items": {
               "type": "string",
-              "enum": [
-                "NGN"
-              ]
-            }
+              "example": "NGN"
+            },
+            "description": "Fiat ISO codes and crypto asset codes (for example USDT)."
           },
           "supported_destinations": {
             "type": "array",
             "items": {
               "type": "string",
               "enum": [
-                "bank_account"
+                "bank_account",
+                "crypto_wallet"
               ]
+            },
+            "description": "Payout destinations. Empty for pay-in-only providers."
+          },
+          "connected": {
+            "type": "boolean",
+            "example": true,
+            "description": "Whether this workspace has the provider connected in the API key's environment."
+          }
+        }
+      },
+      "ServiceCapability": {
+        "type": "object",
+        "required": [
+          "service",
+          "currency",
+          "providers",
+          "default_provider",
+          "provider_required"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "payout",
+              "account_verification",
+              "virtual_account",
+              "crypto_address"
+            ]
+          },
+          "currency": {
+            "type": "string",
+            "example": "NGN",
+            "description": "ISO currency, or asset code for crypto addresses."
+          },
+          "providers": {
+            "type": "array",
+            "description": "Connected providers that support this service and currency.",
+            "items": {
+              "type": "object",
+              "required": [
+                "slug",
+                "name"
+              ],
+              "properties": {
+                "slug": {
+                  "type": "string",
+                  "example": "fincra"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Fincra"
+                }
+              }
             }
+          },
+          "default_provider": {
+            "type": "string",
+            "nullable": true,
+            "example": "fincra",
+            "description": "Dashboard default. When set it is always used, even if the request names another provider."
+          },
+          "provider_required": {
+            "type": "boolean",
+            "description": "True when no default is set, so requests must name a `provider`."
+          }
+        }
+      },
+      "CapabilitiesResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "environment",
+              "services"
+            ],
+            "properties": {
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "staging",
+                  "production"
+                ]
+              },
+              "services": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ServiceCapability"
+                }
+              }
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
           }
         }
       },
@@ -2643,83 +2047,6 @@
           "asset": "usdt",
           "network": "trc20",
           "provider": "quidax"
-        }
-      },
-      "CustomerWalletPayInRequest": {
-        "type": "object",
-        "required": [
-          "amount",
-          "network",
-          "customer"
-        ],
-        "description": "Customer wallet pay-in. The deposit address is attributed to customer.email (Quidax sub-account or Bitnob customer address).",
-        "properties": {
-          "amount": {
-            "oneOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "integer"
-              }
-            ],
-            "description": "Amount in 8-decimal minor units for crypto (500000000 = 5 USDT)."
-          },
-          "currency": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 10
-          },
-          "asset": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 10,
-            "description": "Crypto asset ticker (e.g. btc, usdt). Alias for currency.",
-            "example": "usdt"
-          },
-          "network": {
-            "type": "string",
-            "description": "Quidax blockchain network (e.g. trc20, erc20, bep20, bitcoin).",
-            "example": "trc20"
-          },
-          "customer": {
-            "type": "object",
-            "required": [
-              "email"
-            ],
-            "description": "Identifies the Quidax sub-account. Email is unique and immutable; name is optional and mapped to first/last name.",
-            "properties": {
-              "email": {
-                "type": "string",
-                "format": "email"
-              },
-              "name": {
-                "type": "string"
-              }
-            }
-          },
-          "metadata": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "callback_url": {
-            "type": "string",
-            "format": "uri"
-          },
-          "provider": {
-            "type": "string",
-            "example": "quidax"
-          }
-        },
-        "example": {
-          "amount": "500000000",
-          "asset": "usdt",
-          "network": "trc20",
-          "provider": "quidax",
-          "customer": {
-            "email": "ada@example.com",
-            "name": "Ada Okafor"
-          }
         }
       },
       "PayoutRequest": {
@@ -4460,411 +3787,6 @@
                 }
               }
             ]
-          }
-        }
-      },
-      "RampQuoteRequest": {
-        "type": "object",
-        "required": [
-          "source_asset",
-          "destination_asset",
-          "amount"
-        ],
-        "properties": {
-          "provider": {
-            "type": "string",
-            "example": "quidax"
-          },
-          "source_asset": {
-            "type": "string",
-            "example": "NGN"
-          },
-          "destination_asset": {
-            "type": "string",
-            "example": "USDT"
-          },
-          "amount": {
-            "type": "string",
-            "example": "2000000",
-            "description": "Source amount in minor units."
-          },
-          "network": {
-            "type": "string",
-            "example": "trc20",
-            "description": "Required for on-ramp and off-ramp."
-          },
-          "source_country": {
-            "type": "string",
-            "example": "US",
-            "description": "ISO 3166-1 alpha-2. Required for current off-ramp corridors."
-          },
-          "destination_country": {
-            "type": "string",
-            "example": "HK",
-            "description": "ISO 3166-1 alpha-2. Required for current off-ramp corridors."
-          },
-          "customer_type": {
-            "type": "string",
-            "enum": [
-              "individual",
-              "business"
-            ]
-          },
-          "payment_method": {
-            "type": "string",
-            "example": "WIRE",
-            "description": "Optional payment-method preference when the provider returns multiple quote options."
-          }
-        }
-      },
-      "Quote": {
-        "type": "object",
-        "required": [
-          "id",
-          "kind",
-          "status",
-          "provider",
-          "source",
-          "destination",
-          "rate",
-          "expires_at"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "onramp",
-              "offramp",
-              "conversion"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "open",
-              "consumed",
-              "expired"
-            ]
-          },
-          "provider": {
-            "type": "string",
-            "example": "quidax"
-          },
-          "source": {
-            "type": "object",
-            "required": [
-              "asset",
-              "amount"
-            ],
-            "properties": {
-              "asset": {
-                "type": "string"
-              },
-              "amount": {
-                "type": "string"
-              }
-            }
-          },
-          "destination": {
-            "type": "object",
-            "required": [
-              "asset",
-              "amount"
-            ],
-            "properties": {
-              "asset": {
-                "type": "string"
-              },
-              "amount": {
-                "type": "string"
-              }
-            }
-          },
-          "rate": {
-            "type": "string"
-          },
-          "fee": {
-            "type": "object",
-            "nullable": true,
-            "properties": {
-              "asset": {
-                "type": "string"
-              },
-              "amount": {
-                "type": "string"
-              }
-            }
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "QuoteResponse": {
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/Quote"
-          }
-        }
-      },
-      "OnrampInitiateRequest": {
-        "type": "object",
-        "required": [
-          "quote_id",
-          "customer",
-          "destination"
-        ],
-        "properties": {
-          "quote_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "provider": {
-            "type": "string",
-            "example": "quidax"
-          },
-          "customer": {
-            "type": "object",
-            "required": [
-              "email",
-              "first_name",
-              "last_name"
-            ],
-            "properties": {
-              "email": {
-                "type": "string",
-                "format": "email"
-              },
-              "first_name": {
-                "type": "string"
-              },
-              "last_name": {
-                "type": "string"
-              }
-            }
-          },
-          "destination": {
-            "type": "object",
-            "required": [
-              "address",
-              "network"
-            ],
-            "properties": {
-              "address": {
-                "type": "string"
-              },
-              "network": {
-                "type": "string",
-                "example": "trc20"
-              }
-            }
-          },
-          "payment": {
-            "type": "object",
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "bank_account",
-                  "mobile_money"
-                ]
-              },
-              "phone": {
-                "type": "string"
-              },
-              "network_provider": {
-                "type": "string",
-                "example": "MTN"
-              }
-            }
-          }
-        }
-      },
-      "OfframpInitiateRequest": {
-        "type": "object",
-        "required": [
-          "quote_id",
-          "customer",
-          "destination"
-        ],
-        "properties": {
-          "quote_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "provider": {
-            "type": "string",
-            "example": "harbor"
-          },
-          "customer_id": {
-            "type": "string",
-            "description": "Capisum customer id. Required when the off-ramp provider binds a verified customer (current: harbor)."
-          },
-          "customer": {
-            "type": "object",
-            "required": [
-              "email",
-              "first_name",
-              "last_name"
-            ],
-            "properties": {
-              "email": {
-                "type": "string",
-                "format": "email"
-              },
-              "first_name": {
-                "type": "string"
-              },
-              "last_name": {
-                "type": "string"
-              }
-            }
-          },
-          "source": {
-            "type": "object",
-            "properties": {
-              "address": {
-                "type": "string",
-                "description": "Sender wallet address. Required for current off-ramp corridors."
-              }
-            }
-          },
-          "destination": {
-            "type": "object",
-            "required": [
-              "account_number"
-            ],
-            "properties": {
-              "type": {
-                "type": "string",
-                "enum": [
-                  "bank_account"
-                ]
-              },
-              "bank_id": {
-                "type": "string",
-                "example": "ng.opay"
-              },
-              "bank_code": {
-                "type": "string"
-              },
-              "bank_name": {
-                "type": "string",
-                "example": "HSBC"
-              },
-              "account_holder_name": {
-                "type": "string"
-              },
-              "account_number": {
-                "type": "string"
-              },
-              "swift_code": {
-                "type": "string",
-                "example": "HSBCHKHH"
-              },
-              "routing_number": {
-                "type": "string"
-              },
-              "iban": {
-                "type": "string"
-              },
-              "transfer_purpose": {
-                "type": "string",
-                "example": "SALARY"
-              },
-              "is_self_transfer": {
-                "type": "boolean"
-              },
-              "beneficiary": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "dob": {
-                    "type": "string",
-                    "example": "1990-01-01"
-                  },
-                  "id_doc_number": {
-                    "type": "string"
-                  },
-                  "address": {
-                    "type": "object",
-                    "required": [
-                      "street",
-                      "city",
-                      "country"
-                    ],
-                    "properties": {
-                      "street": {
-                        "type": "string"
-                      },
-                      "city": {
-                        "type": "string"
-                      },
-                      "state_province": {
-                        "type": "string"
-                      },
-                      "postal_code": {
-                        "type": "string"
-                      },
-                      "country": {
-                        "type": "string",
-                        "example": "US"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "ConversionExecuteRequest": {
-        "type": "object",
-        "required": [
-          "quote_id"
-        ],
-        "properties": {
-          "quote_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "provider": {
-            "type": "string",
-            "example": "quidax"
-          }
-        }
-      },
-      "OnrampOtpRequest": {
-        "type": "object",
-        "required": [
-          "otp"
-        ],
-        "properties": {
-          "otp": {
-            "type": "string",
-            "example": "123456"
-          }
-        }
-      },
-      "RampTransactionResponse": {
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/Transaction"
           }
         }
       },

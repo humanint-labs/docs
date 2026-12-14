@@ -155,19 +155,7 @@ Fiat virtual-account deposits and crypto wallet deposits both create `pay_in` tr
 
 Creating a crypto wallet address (`processing`) does not emit a webhook by itself — wait for the deposit settlement event. Virtual-account destinations also do not emit a webhook until money arrives.
 
-See [Virtual Accounts](/guides/pay-ins) for how destinations and wallet endpoints map to these events.
-
-### Off-ramp events
-
-Crypto → fiat off-ramp transactions emit:
-
-| Event | When it fires | Typical `status` in payload |
-| --- | --- | --- |
-| `transaction.settled` | Off-ramp reaches `settled` or `completed` | `completed` |
-| `transaction.failed` | Off-ramp reaches `failed` | `failed` |
-| `transaction.cancelled` | Off-ramp reaches `cancelled` | `cancelled` |
-
-Creating a quote or initiating an off-ramp does not emit a webhook by itself — Capisum emits these after the crypto deposit is processed and the transfer settles or fails. See [Off-ramp integration](/guides/off-ramp).
+See [Virtual Accounts](/guides/pay-ins) and [Crypto addresses](/guides/crypto-addresses) for how destinations and wallet endpoints map to these events.
 
 ### `payout.initiated`
 

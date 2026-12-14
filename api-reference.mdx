@@ -6,7 +6,7 @@ keywords: ["api reference", "endpoints", "base url", "authentication", "bearer",
 icon: "square-terminal"
 ---
 
-The Capisum API lets you create payouts, Virtual Accounts, wallet pay-ins and off-ramps through one interface across your connected providers. Every endpoint lives under `/v1`.
+The Capisum API lets you send payouts, verify accounts, and create Virtual Accounts and crypto deposit addresses through one interface across the providers you connect. Every endpoint lives under `/v1`.
 
 ## Base URL
 
@@ -33,11 +33,12 @@ Successful responses wrap the resource in `data`, alongside a `meta` object that
 
 | Area | Endpoints |
 |---|---|
-| Providers | `GET /v1/providers`, `GET /v1/providers/{slug}/status`, `GET /v1/providers/{slug}/balance`, `POST /v1/verify/account` |
+| Providers | `GET /v1/capabilities`, `GET /v1/providers`, `GET /v1/providers/{slug}/status`, `GET /v1/providers/{slug}/balance`, `POST /v1/verify/account` |
 | Reference & capabilities | `GET /v1/reference/banks`, `GET /v1/payouts/capabilities` |
-| Customers | `POST /v1/customers`, `GET /v1/customers`, `GET /v1/customers/{id}` |
-| Virtual Accounts (and crypto addresses) | `POST /v1/pay-in-destinations`, `GET /v1/pay-in-destinations`, `GET /v1/pay-in-destinations/{id}` |
-| Transactions | `POST /v1/transactions/payout`, `POST /v1/transactions/pay-in/merchant-wallet`, `POST /v1/transactions/pay-in/customer-wallet` (deprecated), `GET /v1/transactions`, `GET /v1/transactions/ref/{reference}`, `GET /v1/transactions/{id}`, `POST /v1/transactions/{id}/verify` |
-| Off-ramp | `POST /v1/offramp/quote`, `POST /v1/offramp`, `GET /v1/offramp/{id}`, `GET /v1/offramp/{id}/status` |
+| Customers | `POST /v1/customers`, `GET /v1/customers`, `GET /v1/customers/{id}`, `POST /v1/customers/{id}/kyc` |
+| Virtual Accounts and crypto addresses | `POST /v1/pay-in-destinations`, `GET /v1/pay-in-destinations`, `GET /v1/pay-in-destinations/{id}` |
+| Transactions | `POST /v1/transactions/payout`, `POST /v1/transactions/pay-in/merchant-wallet`, `GET /v1/transactions`, `GET /v1/transactions/ref/{reference}`, `GET /v1/transactions/{id}`, `POST /v1/transactions/{id}/verify` |
+
+Refunds are not offered. Issue refunds from your provider's own dashboard.
 
 Open an endpoint in the sidebar for its parameters, request and response schemas, and a playground you can call with your key.

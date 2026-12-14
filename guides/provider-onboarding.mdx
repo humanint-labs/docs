@@ -1,0 +1,101 @@
+---
+title: "Getting your provider accounts"
+sidebarTitle: "Getting your provider accounts"
+description: "Capisum works through provider accounts you own. Learn what you need from each supported provider before you connect it, and how to get help with onboarding."
+keywords: ["provider onboarding", "bring your own provider", "BYOP", "KYB", "provider account", "IP allowlist", "209.71.85.56", "webhook URL", "Paystack", "Flutterwave", "Fincra", "PalmPay", "Quidax", "Bitnob"]
+icon: "handshake"
+---
+
+Capisum doesn't move money itself. It sends your requests to payment provider accounts that **you** own. To use a service through Capisum, you need your own account with a provider that supports it, in your business's name.
+
+- **The account is yours.** Your funds, balances, pricing and relationship with the provider stay with you. Capisum never holds or settles funds.
+- **Compliance happens with the provider.** KYB, compliance review and account approval are done directly with each provider. Capisum doesn't run KYC or KYB. Each provider sets its own requirements and timelines.
+- **You connect it to Capisum.** Once the provider account is live, connect its credentials in the [dashboard](https://app.capisum.com/providers), separately for sandbox and live.
+
+## Need help getting onboarded?
+
+If you don't have an account with a supported provider yet, Capisum can help you get onboarded with one. Email [hello@capisum.com](mailto:hello@capisum.com) or [book a demo](https://cal.com/synccohq/capisum-demo) and tell us which services and currencies you need.
+
+## Which provider for which service
+
+| Service | Providers |
+| --- | --- |
+| Payouts | Fincra, Paystack, Flutterwave, PalmPay, Quidax, Bitnob |
+| Account verification | Fincra, Paystack, Flutterwave, PalmPay, Quidax, Bitnob |
+| Virtual Accounts | Fincra, Paystack, Flutterwave, PalmPay |
+| Crypto deposit addresses | Quidax (USDT, USDC, BTC, ETH, SOL, XLM), Bitnob (BTC, USDT, USDC) |
+
+See [Providers](/guides/providers) for currencies and per-provider details.
+
+## What Capisum needs from every provider
+
+<Steps>
+  <Step title="An active account in your name">
+    Complete the provider's own onboarding and compliance review, and make sure the products you need are enabled on your account.
+  </Step>
+  <Step title="API credentials">
+    Sandbox or test credentials for your Capisum sandbox, and live credentials for production. The connect form in the dashboard lists the exact fields for each provider, and Capisum validates them before saving.
+  </Step>
+  <Step title="Capisum's IP on the provider's allowlist (where required)">
+    Capisum calls providers from one static outbound IP: `209.71.85.56`. Add it to the provider's IP allowlist where the provider requires one (see the checklist below).
+  </Step>
+  <Step title="Capisum's webhook URL in the provider dashboard">
+    When you connect a provider, the dashboard shows a webhook URL unique to that connection (`https://capisum.com/webhooks/{provider}/{credentialId}`). Paste it into the provider's webhook settings so Capisum hears about status changes and deposits.
+  </Step>
+</Steps>
+
+## Per-provider checklist
+
+### Paystack
+
+- API keys from your Paystack account (test keys for sandbox, live keys for production).
+- **Disable Transfer OTP** in the [Paystack Dashboard](https://dashboard.paystack.com) under **Settings → Preferences → Transfers**. Payouts don't work while it's on. See [Disable Transfer OTP](/guides/providers#disable-transfer-otp).
+- For temporary Virtual Accounts, ask Paystack to enable Pay with Transfer on your business.
+- Paste your Capisum webhook URL in Paystack.
+
+### Flutterwave
+
+- Your Flutterwave **v3** public key, secret key and encryption key (test mode for sandbox, live mode for production).
+- Add `209.71.85.56` to your Flutterwave IP allowlist.
+- Enable transfers on your Flutterwave account and fund your NGN balance before sending payouts.
+- Paste your Capisum webhook URL in Flutterwave, set a secret hash there, and enter the same secret hash in Capisum.
+
+Full steps: [Flutterwave](/guides/flutterwave).
+
+### Fincra
+
+- Your Fincra API credentials, as listed on the Fincra connect form in the dashboard.
+- Add `209.71.85.56` to your Fincra IP allowlist before creating API keys. The dashboard shows the IP during setup.
+- For temporary Virtual Accounts, ask Fincra to enable Pay with Transfer on your business.
+- Paste your Capisum webhook URL in Fincra.
+
+### PalmPay
+
+- Your Merchant ID and App ID, an RSA key pair you generate (public key uploaded to PalmPay, private key in Capisum), and PalmPay's platform public key.
+- For live only, add `209.71.85.56` to your PalmPay live IP allowlist.
+- For Virtual Accounts, ask PalmPay to enable the products you need. For permanent accounts, set the virtual account notify URL in the PalmPay portal to your Capisum PalmPay webhook URL. Payout callbacks need no setup: Capisum sends its webhook URL on every payout.
+
+Full steps: [PalmPay](/guides/palmpay).
+
+### Quidax
+
+- Your Quidax API credentials, as listed on the Quidax connect form in the dashboard.
+- Paste your Capisum webhook URL in Quidax.
+- Crypto deposit addresses are issued on sub-accounts inside your Quidax account. Review the pay-in settings under **Providers → Quidax → Pay-ins**. See [Crypto addresses](/guides/crypto-addresses).
+
+### Bitnob
+
+- Your Bitnob API credentials, as listed on the Bitnob connect form in the dashboard.
+- Paste your Capisum webhook URL in Bitnob.
+- Fiat payouts debit your Bitnob crypto wallet, so keep the funding wallet topped up.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Quickstart" icon="bolt" href="/quickstart">
+    Connect a provider and send your first staging payout.
+  </Card>
+  <Card title="Sandbox" icon="flask" href="/guides/sandbox">
+    Test with sandbox credentials before going live.
+  </Card>
+</Columns>

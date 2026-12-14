@@ -11,7 +11,7 @@
 - **Customer API** (internal) — `/v1/*`, API key auth (`cps_...`). User-facing docs say **API**, not "customer API".
 - **Dashboard API** — `/api/v1/*`, JWT auth — do not document here
 - **Minor units** — smallest currency unit (kobo, pesewa, cent)
-- **Catalog vs connected** — `GET /v1/providers` lists available slugs, not connection status
+- **Catalog vs connected** — `GET /v1/providers` lists the providers you can connect, with a `connected` flag for this workspace; `GET /v1/capabilities` lists the services the workspace can use per currency
 
 ## Style
 
@@ -21,7 +21,7 @@
 
 ## Content boundaries
 
-**Document:** authentication, providers, payouts, Virtual Accounts (fiat pay-in) and crypto wallet pay-in, off-ramp, webhooks (outgoing), transactions, pagination, idempotency, errors, sandbox.
+**Document:** authentication, providers, payouts, Virtual Accounts (fiat pay-in), crypto deposit addresses and wallet pay-in, provider onboarding (what merchants need from each provider), webhooks (outgoing), transactions, pagination, idempotency, errors, sandbox.
 
 User-facing name for fiat VA collection is **Virtual Accounts**; keep API paths, schemas, and `pay_in` domain terms as-is.
 
@@ -49,8 +49,8 @@ Postman customer folder: `../capisum-api/docs/api/postman-collection.json`.
 ```
 docs.json                  # all navigation, theme, API config
 index.mdx, quickstart.mdx, authentication.mdx    # Get started
-guides/*.mdx               # account-verification, errors, flutterwave, idempotency, off-ramp, pagination,
-                           #   palmpay, pay-ins, payouts, provider-network, providers, sandbox, webhooks
+guides/*.mdx               # account-verification, crypto-addresses, errors, flutterwave, idempotency, pagination,
+                           #   palmpay, pay-ins, payouts, provider-network, provider-onboarding, providers, sandbox, webhooks
 openapi.json               # GENERATED customer /v1/* spec — never hand-edit
 config/*-setup.json        # fincra/flutterwave/palmpay setup data (static egress IP, webhook URL, copy) — twin of the dashboard's
 logo/, favicon*.svg        # brand assets referenced by docs.json
@@ -59,8 +59,8 @@ style.css, .mintignore     # .mintignore also excludes drafts/ and *.draft.mdx
 ```
 
 - **Navigation:** pages are listed only in `docs.json`. A new page needs an entry there or it won't appear.
-  - **Guides tab** groups: Get started, Payouts, Virtual Accounts, Off-ramp, Providers, API essentials.
-  - **API reference tab** opens with the `api-reference` overview page; the rest is generated from `openapi.json`. Its endpoint groups are Providers, Customers, Virtual Accounts, Transactions and Off-ramp, and each entry is an endpoint such as `GET /v1/providers`.
+  - **Guides tab** groups: Get started, Payouts, Virtual Accounts, Crypto addresses, Providers, API essentials.
+  - **API reference tab** opens with the `api-reference` overview page; the rest is generated from `openapi.json`. Its endpoint groups are Providers, Customers, Virtual Accounts and Transactions, and each entry is an endpoint such as `GET /v1/providers`.
 - **Frontmatter:** every page has exactly `title`, `sidebarTitle`, `description`, `keywords` (an array) and `icon` (a Font Awesome name).
 - **Components:** use the built-in Mintlify components already in use: `<Steps>`/`<Step>`, `<Card>`/`<Columns>`, `<Tabs>`/`<Tab>`, `<Note>`, `<Tip>`, `<Info>`, `<Warning>`, `<ResponseExample>`. Pages have no MDX `import`s and there is no `snippets/` folder.
 - **Drafts:** name drafts `*.draft.mdx` or put them in `drafts/`.

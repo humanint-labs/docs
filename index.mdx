@@ -1,33 +1,29 @@
 ---
 title: "Overview"
 sidebarTitle: "Overview"
-description: "Capisum is a unified API for connecting and operating multiple financial providers through one consistent integration."
-keywords: ["Capisum", "unified API", "payouts", "payment providers", "financial infrastructure", "fintech integration"]
+description: "Payouts, account verification, virtual accounts and crypto deposit addresses through the payment providers you connect, with one API."
+keywords: ["Capisum", "payouts", "account verification", "virtual accounts", "crypto deposit addresses", "payment providers", "bring your own provider"]
 icon: "house"
 ---
 
-Capisum is a unified API for connecting and operating multiple financial providers through one consistent integration.
+Capisum is the control layer for payment infrastructure. Through one API you can send payouts, verify bank accounts, issue virtual accounts and create crypto deposit addresses, all through the payment providers you connect.
 
-Instead of building and maintaining separate integrations for every payment gateway, bank, wallet, or financial infrastructure provider, you connect your existing provider accounts to Capisum using your own credentials.
+You connect your own provider accounts to Capisum with your own credentials. If you don't have an account with a supported provider yet, Capisum can help you get onboarded (see [Getting your provider accounts](/guides/provider-onboarding)). The accounts, funds and provider relationships stay yours. Capisum never holds or settles funds, and it doesn't run KYC or KYB. Your provider does that.
 
-Your application sends one standardized request. Capisum translates it into the selected provider's format, normalizes the response, tracks the transaction, and delivers consistent webhook events to your server.
-
-Capisum does not hold your funds or replace your providers. It removes provider-specific complexity so your team can add, switch, and manage providers without rebuilding your payment infrastructure.
+Your application sends one standard request. Capisum translates it into the provider's format, normalizes the response, tracks the transaction, and sends consistent webhook events to your server.
 
 ## Available capabilities
 
-The API is available at `https://api.capisum.com/v1`. Supported transaction types today include payouts, **Virtual Accounts** (Capisum’s supported fiat pay-in method, via Yativo and Fincra), crypto wallet pay-in (Quidax and Bitnob), and crypto→fiat off-ramp. See [Providers](/guides/providers) for the full capability matrix.
+The API is available at `https://api.capisum.com/v1`. Six providers are supported today: Paystack, Flutterwave, Fincra, PalmPay, Quidax and Bitnob. See [Providers](/guides/providers) for what each one supports.
 
 | Capability | Endpoint |
 | --- | --- |
 | Create a payout | `POST /v1/transactions/payout` |
-| Create a customer | `POST /v1/customers` |
-| Create a Virtual Account or crypto address | `POST /v1/pay-in-destinations` |
-| Create a merchant wallet pay-in | `POST /v1/transactions/pay-in/merchant-wallet` |
-| Create an off-ramp quote | `POST /v1/offramp/quote` |
-| Initiate an off-ramp | `POST /v1/offramp` |
-| List and query transactions | `GET /v1/transactions` |
 | Verify account names | `POST /v1/verify/account` |
+| Create a customer | `POST /v1/customers` |
+| Create a virtual account or crypto deposit address | `POST /v1/pay-in-destinations` |
+| Create a merchant wallet pay-in | `POST /v1/transactions/pay-in/merchant-wallet` |
+| List and query transactions | `GET /v1/transactions` |
 | Check provider health and balance | `GET /v1/providers/{slug}/status`, `GET /v1/providers/{slug}/balance` |
 | Receive status webhooks | Configure in the [dashboard](https://app.capisum.com/webhooks/config) |
 
@@ -35,19 +31,19 @@ The API is available at `https://api.capisum.com/v1`. Supported transaction type
 
 <Columns cols={2}>
   <Card title="Quickstart" icon="bolt" href="/quickstart">
-    Create your first staging payout in minutes.
+    Connect a provider and create your first staging payout.
   </Card>
-  <Card title="Sandbox" icon="flask" href="/guides/sandbox">
-    Set up staging credentials and test your integration.
+  <Card title="Getting your provider accounts" icon="handshake" href="/guides/provider-onboarding">
+    What you need from each provider before you connect it.
   </Card>
   <Card title="Payout integration" icon="money-bill-transfer" href="/guides/payouts">
     Amounts, destinations, lifecycle, and go-live checklist.
   </Card>
   <Card title="Virtual Accounts" icon="money-bill-wave" href="/guides/pay-ins">
-    Fiat Virtual Accounts and crypto deposit addresses.
+    Collect fiat with permanent and temporary bank accounts.
   </Card>
-  <Card title="Off-ramp integration" icon="arrow-right-arrow-left" href="/guides/off-ramp">
-    Crypto to fiat — quote, deposit, settle.
+  <Card title="Crypto addresses" icon="bitcoin-sign" href="/guides/crypto-addresses">
+    Reusable deposit addresses for your customers.
   </Card>
   <Card title="Webhooks" icon="webhook" href="/guides/webhooks">
     Event catalog, signature verification, and retries.

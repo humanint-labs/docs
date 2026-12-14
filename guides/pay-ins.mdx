@@ -1,24 +1,24 @@
 ---
 title: "Virtual Accounts"
 sidebarTitle: "Virtual Accounts"
-description: "Accept fiat via Virtual Accounts (Capisum’s supported pay-in method today), plus crypto deposit addresses as an additional pay-in rail."
-keywords: ["virtual account", "pay-in", "deposit", "Yativo", "Fincra", "Quidax", "Bitnob", "customer", "pay-in destination"]
+description: "Collect fiat through permanent and temporary Virtual Accounts issued by the providers you connect."
+keywords: ["virtual account", "pay-in", "deposit", "Fincra", "Paystack", "Flutterwave", "PalmPay", "NGN", "customer", "pay-in destination"]
 icon: "money-bill-wave"
 ---
 
-**Virtual Accounts** are Capisum’s supported pay-in method for fiat collection today. Customers receive bank details, send a transfer, and Capisum settles a `pay_in` transaction when funds arrive.
+**Virtual Accounts** are Capisum’s supported pay-in method for fiat collection today. Customers receive bank details, send a transfer, and Capisum marks the `pay_in` transaction settled when the provider confirms the funds arrived in your provider account.
 
-Capisum also supports crypto wallet deposit addresses as another pay-in rail. Both create Capisum `pay_in` transactions. Listen for [webhooks](/guides/webhooks) (`transaction.settled` / `transaction.failed`).
+Capisum also supports crypto deposit addresses as another pay-in rail; see [Crypto addresses](/guides/crypto-addresses). Both create Capisum `pay_in` transactions. Listen for [webhooks](/guides/webhooks) (`transaction.settled` / `transaction.failed`).
 
 | Shape | Use when | Endpoints |
 | --- | --- | --- |
 | **Virtual Accounts** | Customer sends fiat via bank transfer | Customers + `POST /v1/pay-in-destinations` |
-| **Crypto address** | Customer sends crypto on-chain | Customers + `POST /v1/pay-in-destinations` (`crypto_address`) |
-| **Merchant wallet** | Crypto into your own wallet, no customer | `POST /v1/transactions/pay-in/merchant-wallet` |
+| **Crypto address** | Customer sends crypto on-chain ([guide](/guides/crypto-addresses)) | Customers + `POST /v1/pay-in-destinations` (`crypto_address`) |
+| **Merchant wallet** | Crypto into your own wallet, no customer ([guide](/guides/crypto-addresses#merchant-wallet-pay-in)) | `POST /v1/transactions/pay-in/merchant-wallet` |
 
 ## Virtual Accounts (fiat)
 
-Providers: **Yativo**, **Fincra**, **Flutterwave**, **Paystack**, and **PalmPay**. Flow:
+Providers: **Fincra**, **Flutterwave**, **Paystack**, and **PalmPay**. Flow:
 
 ```text
 Customer → Virtual Account destination (bank details) → User pays in → Webhook → pay_in transaction
@@ -44,31 +44,13 @@ curl -X POST "$CAPISUM_BASE_URL/v1/customers" \
 
 Use the returned Capisum `id` (`cus_…`) everywhere. Provider customer IDs stay internal.
 
-Yativo typically needs `email`, `phone` (E.164), and `country` before a destination can be issued. Supply them up front.
-
 ### 2. Create a Virtual Account destination
 
 [`POST /v1/pay-in-destinations`](/api-reference)
 
-Send `type: bank_account` for a Virtual Account. For crypto addresses, see [Crypto deposit addresses](#crypto-deposit-addresses) below.
+Send `type: bank_account` for a Virtual Account. For crypto addresses, see [Crypto addresses](/guides/crypto-addresses).
 
 If you set a Virtual Account default for the currency in the dashboard, Capisum always uses it and you can omit `provider`. Without a default, pass `provider`. See [How Capisum picks the provider](/guides/providers#how-capisum-picks-the-provider).
-
-**Yativo** (BRL, MXN/MXNBASE, USD/USDBASE, EUR/EURBASE):
-
-```bash
-curl -X POST "$CAPISUM_BASE_URL/v1/pay-in-destinations" \
-  -H "Authorization: Bearer $CAPISUM_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customer_id": "cus_…",
-    "provider": "yativo",
-    "type": "bank_account",
-    "currency": "MXN"
-  }'
-```
-
-If the provider still needs KYC, the response is `status: verification_required` with a `verification_url`. Send the customer there, then retry.
 
 **Fincra** (NGN, GHS, KES — permanent VAs per [Fincra docs](https://docs.fincra.com/docs/fincra-virtual-accounts)):
 
@@ -140,7 +122,7 @@ Successful responses return normalized `details` (`account_number`, `bank_name`,
 | `reusable` | `true` | `false` |
 | Extra `details` | — | `amount` (what the payer must send, minor units, as a string) and `expires_at` |
 | Expires | No | Yes: `status` becomes `expired` after `expires_at` |
-| Providers | Fincra, Yativo, Flutterwave, Paystack, PalmPay | Fincra, Flutterwave, Paystack, PalmPay (NGN) |
+| Providers | Fincra, Flutterwave, Paystack, PalmPay | Fincra, Flutterwave, Paystack, PalmPay (NGN) |
 
 Permanent destinations are reused: repeating the same request for the same customer, provider, type, and currency returns the existing active destination. A request with `amount` always creates a new temporary account. Ask the payer to send exactly `details.amount` before `details.expires_at`. Providers keep expiry within their own limits, so always read `details.expires_at`. Providers that only issue permanent accounts reject `amount` with `400`.
 
@@ -154,103 +136,7 @@ When the user pays into the Virtual Account, Capisum matches the provider webhoo
 
 ## Crypto deposit addresses
 
-Providers: **Quidax** and **Bitnob**. A crypto address works like a permanent Virtual Account: you create it once for a customer, and every deposit to it becomes its own `pay_in` transaction linked to the destination and the customer.
-
-### 1. Create a customer with an email
-
-Use the same [`POST /v1/customers`](/api-reference) call as above. The customer needs an `email`. Bitnob tags the address with it. Quidax issues the address on a sub-account; by default Capisum gives that sub-account a generated email on your own domain (`<customer id>@<your domain>`), so the customer's real email is not sent to Quidax. Until you set a domain, the customer's real email is used. Set the domain, or switch to the real email permanently, in the dashboard under **Providers → Quidax → Pay-ins**.
-
-### 2. Create a crypto address
-
-[`POST /v1/pay-in-destinations`](/api-reference) with `type: crypto_address`, the asset as `currency`, and the chain as `network`:
-
-```bash
-curl -X POST "$CAPISUM_BASE_URL/v1/pay-in-destinations" \
-  -H "Authorization: Bearer $CAPISUM_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e",
-    "type": "crypto_address",
-    "currency": "USDT",
-    "network": "trc20",
-    "provider": "quidax"
-  }'
-```
-
-```json
-{
-  "data": {
-    "id": "pid_9a4c2f7b1e8d0a3c5b6f2e",
-    "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e",
-    "type": "crypto_address",
-    "currency": "USDT",
-    "status": "active",
-    "reusable": true,
-    "provider": "quidax",
-    "details": { "address": "TXYZabc123…", "network": "trc20" },
-    "rails": ["crypto"]
-  }
-}
-```
-
-- `network` is required (for example `trc20`, `erc20`, `bep20`, `bitcoin`). `amount` is not accepted, because the address takes any amount.
-- If you set a crypto wallet default for the asset in the dashboard, Capisum uses it instead of the request `provider`. See [How Capisum picks the provider](/guides/providers#how-capisum-picks-the-provider).
-- Repeating the request for the same customer, provider, asset, and network returns the same address.
-- `details.destination_tag` appears on networks that need a memo or tag. The payer must include it.
-- If `status` is `pending`, the provider hasn't issued the address string yet. Capisum fills it in as soon as the provider reports it; read the destination again with [`GET /v1/pay-in-destinations/{id}`](/api-reference) before showing it to the payer.
-- To list a customer's addresses, call `GET /v1/pay-in-destinations?type=crypto_address&customer_id=…`.
-
-### 3. Wait for deposits
-
-Each deposit creates a `pay_in` transaction with `pay_in_destination_id` and `customer_id` set, and you receive `transaction.settled` once the provider confirms it.
-
-There is no minimum: every confirmed deposit settles, whatever the amount.
-
-<Note>
-With Quidax, money sent to a customer's address lands in that customer's sub-account inside your Quidax account. By default Capisum moves each settled deposit to your main Quidax account so you can see it and pay out from it. Amounts too small to move (under 0.00005) stay in the sub-account. You can turn this off in the dashboard under **Providers → Quidax → Pay-ins**. The move doesn't create a new transaction or webhook. With Bitnob, deposits already land in your main balance.
-</Note>
-
-### Merchant wallet pay-in
-
-To receive crypto into your own wallet without a customer, use [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference). It returns a transaction straight away and requires `X-Idempotency-Key`, `amount` (8-decimal minor units), `network`, and usually `provider`:
-
-```bash
-curl -X POST "$CAPISUM_BASE_URL/v1/transactions/pay-in/merchant-wallet" \
-  -H "Authorization: Bearer $CAPISUM_API_KEY" \
-  -H "Content-Type: application/json" \
-  -H "X-Idempotency-Key: payin-merchant-123" \
-  -d '{
-    "amount": "500000000",
-    "asset": "usdt",
-    "network": "trc20",
-    "provider": "quidax"
-  }'
-```
-
-<Warning>
-`POST /v1/transactions/pay-in/customer-wallet` is deprecated. It still works, but new integrations should create a `crypto_address` destination for the customer instead.
-</Warning>
-
-Every crypto `pay_in` transaction carries a `deposit` object saying where it was paid:
-
-```json
-"deposit": {
-  "type": "crypto_address",
-  "address": "TXYZabc123…",
-  "asset": "USDT",
-  "network": "trc20",
-  "destination_tag": "48213",
-  "wallet": "merchant_wallet",
-  "tx_hash": "a1b2c3…"
-}
-```
-
-- `destination_tag` appears only on networks that need a memo or tag. The payer must include it.
-- `wallet` is `merchant_wallet` or `customer_wallet`.
-- `tx_hash` is the on-chain transaction hash. It appears once the deposit arrives, on the transaction and in its webhooks.
-- `address_id` is still returned but deprecated. Use `address`.
-
-See [Providers](/guides/providers) for Quidax vs Bitnob differences.
+Crypto deposit addresses use the same [`POST /v1/pay-in-destinations`](/api-reference) endpoint with `type: crypto_address`, and also create `pay_in` transactions. They have their own guide: [Crypto addresses](/guides/crypto-addresses).
 
 ## The `deposit` object on transactions
 
@@ -289,10 +175,10 @@ Older Virtual Account transactions can have `deposit: null`.
 
 <Steps>
   <Step title="Connect providers in staging">
-    Connect Yativo and/or Fincra for Virtual Accounts, and Quidax and/or Bitnob for crypto, with sandbox credentials. Paste each provider’s Capisum webhook URL from the dashboard.
+    Connect Fincra, Flutterwave, Paystack or PalmPay for Virtual Accounts with sandbox credentials. Paste each provider’s Capisum webhook URL from the dashboard. See [Getting your provider accounts](/guides/provider-onboarding).
   </Step>
   <Step title="Exercise the flow">
-    Create a customer and Virtual Account destination (or a wallet pay-in), fund the test account or address, and confirm `transaction.settled` arrives at your webhook endpoint.
+    Create a customer and Virtual Account destination, fund the test account, and confirm `transaction.settled` arrives at your webhook endpoint.
   </Step>
   <Step title="Verify signatures">
     Validate `X-Capisum-Signature` as described in [Webhooks](/guides/webhooks).
