@@ -1,6 +1,6 @@
 ---
 title: "Send money"
-sidebarTitle: "Send money"
+sidebarTitle: "Payouts"
 description: "Send payouts to bank accounts, mobile money wallets and crypto wallets through the provider accounts you connect to Capisum."
 keywords: ["send money", "payout", "transfer", "bank transfer", "mobile money", "crypto wallet", "NGN", "GHS", "KES", "USDT", "idempotency", "manual review", "capabilities"]
 icon: "money-bill-transfer"
@@ -21,7 +21,7 @@ Send money from your own provider balance to a bank account, a mobile money wall
 | Refunds and payouts in a different currency from the source balance | Planned |
 
 <Note>
-  **Planned:** Bitnob payouts, refunds and currency conversion are not available yet. Don't build against them. Today a payout is always paid in the `currency` you send, from your balance in that currency at the selected provider.
+  **Planned:** Bitnob payouts, refunds and currency conversion are not available yet. Don't build against them. Refunds aren't available through Capisum yet; refund from your provider's dashboard. Today a payout is always paid in the `currency` you send, from your balance in that currency at the selected provider.
 </Note>
 
 ## Providers and countries
@@ -78,7 +78,7 @@ Send `amount` in minor units, as an integer or a string of digits. Capisum retur
 | PalmPay | For live, add `209.71.85.56` to your live IP allowlist. Payout callbacks need no setup. See [PalmPay](/guides/palmpay). |
 | Quidax | Fund the Quidax wallet you pay out from: the NGN wallet for bank payouts, the asset wallet for crypto payouts. |
 
-If the provider blocks Capisum's IP, the payout fails with `PROVIDER_IP_NOT_WHITELISTED`. The full per-provider checklist is in [Provider onboarding](/guides/provider-onboarding).
+If the provider blocks Capisum's IP, the payout stops with `failure.code` `PROVIDER_IP_NOT_WHITELISTED`: in `manual_review` if the request had been sent, otherwise `failed`. The full per-provider checklist is in [Provider onboarding](/guides/provider-onboarding).
 
 ## Make a request
 
@@ -224,7 +224,7 @@ If the provider blocks Capisum's IP, the payout fails with `PROVIDER_IP_NOT_WHIT
         "timeline": [{ "status": "created", "at": "2026-12-17T10:01:00.000Z" }],
         "metadata": { "invoice_id": "inv_1042" },
         "routing": {
-          "mode": "enforce_dashboard_routing",
+          "mode": "respect_api_provider",
           "source": "request_provider",
           "rule_id": null,
           "selected_provider": "paystack",
@@ -260,7 +260,7 @@ If the provider blocks Capisum's IP, the payout fails with `PROVIDER_IP_NOT_WHIT
     | --- | --- |
     | `verified` | The provider confirmed a final outcome (`completed`, `failed`, `cancelled` or `refunded`). |
     | `pending` | The provider still reports the payout in flight. |
-    | `not_found` | The provider has no record of the transfer. |
+    | `not_found` | The provider has no record of the transfer yet. Capisum leaves the payout's status unchanged and sends nothing, because a provider may not have recorded a payout it already received. Verify again later. |
     | `not_submitted` | Capisum hasn't sent the payout to the provider yet. When the payout is stuck before sending, Capisum queues it again and returns `requeued: true`. |
   </Step>
 </Steps>
@@ -287,7 +287,7 @@ If the provider blocks Capisum's IP, the payout fails with `PROVIDER_IP_NOT_WHIT
 | `account_number` | Bank account or mobile money number. |
 | `account_name` | Beneficiary name. |
 | `bank_id` | Capisum bank ID from [`GET /v1/reference/banks`](/api-reference), such as `ng.opay`. Required for NGN bank payouts. |
-| `bank_code` | The provider's own bank code. Use it only when you have no `bank_id`. You can't send both. |
+| `bank_code` | The selected provider's own bank code, sent to it as-is. Use it only when you have no `bank_id`. You can't send both. |
 | `mobile_money_code` | Mobile money network, such as `MTN` or `SAFARICOM`. Required for mobile money. |
 | `address`, `network` | Wallet address and chain for crypto payouts, such as `trc20`, `erc20`, `bep20`, `solana` or `stellar`. |
 | `destination_tag` | Memo or tag for chains that need one. |
@@ -315,8 +315,20 @@ Capisum refuses the retry with `INVALID_STATUS_TRANSITION` when:
 - The payout isn't in `manual_review`.
 - An attempt is still in flight or already succeeded.
 - The last attempt reached the provider and was reported failed less than 60 minutes ago. The error's `details.retry_after` says when you can retry. Before it sends again, Capisum re-checks the earlier attempt with the provider.
+- The payout's status changed while Capisum was handling the retry, for example a late provider result arrived. Fetch the payout again and decide from its new status.
 
 Check with the provider before you retry a payout that it reported as failed.
+
+### Cancel a payout that was never sent
+
+You can cancel a payout with `POST /v1/transactions/{id}/cancel` only while it is `queued` or in `manual_review` and no attempt was ever sent to the provider, for example a payout held while its provider is paused. Capisum moves it to `cancelled` and sends `transaction.cancelled`.
+
+```bash
+curl -X POST https://api.capisum.com/v1/transactions/7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f/cancel \
+  -H "Authorization: Bearer cps_test_..."
+```
+
+If the payout may already have reached the provider, or its status changed while Capisum handled the request, Capisum refuses with `409 INVALID_STATUS_TRANSITION`. A payout that reached the provider can't be cancelled through Capisum: check its status, and contact the provider if you need to stop it.
 
 ### Go live
 
@@ -325,7 +337,7 @@ Check with the provider before you retry a payout that it reported as failed.
     Connect providers with sandbox credentials and run the [Quickstart](/quickstart). Confirm that payouts reach `completed` and that your [webhook](/guides/webhooks) signature checks pass.
   </Step>
   <Step title="Connect live providers">
-    Switch the dashboard to **Live** and connect each provider with production credentials. Complete the [provider requirements](#provider-requirements), such as turning off Paystack Transfer OTP.
+    Switch the dashboard to **Production** and connect each provider with production credentials. Complete the [provider requirements](#provider-requirements), such as turning off Paystack Transfer OTP.
   </Step>
   <Step title="Discover live rails">
     Call `GET /v1/payouts/capabilities` with your live key and confirm the rails you need are listed.
@@ -345,7 +357,8 @@ queued → processing → pending_provider_confirmation → completed
    │          │                  │                        └→ refunded (provider reversal)
    │          │                  ├→ uncertain → completed / failed / manual_review
    │          └──────────────────┴→ manual_review → queued (retry) / failed / cancelled
-   └→ manual_review (held for 24 hours while the provider is paused)
+   ├→ cancelled (never sent; POST /v1/transactions/{id}/cancel)
+   └→ manual_review (held up to 24 hours from the first hold while the provider is paused)
 ```
 
 | Status | Meaning |
@@ -353,12 +366,12 @@ queued → processing → pending_provider_confirmation → completed
 | `queued` | Accepted. Waiting to be sent to the provider. |
 | `processing` | Capisum is sending it to the provider now. |
 | `pending_provider_confirmation` | The provider accepted it. Capisum is waiting for its webhook or a status check. |
-| `uncertain` | The provider's answer was unclear, for example a timeout. Capisum keeps checking and never marks it failed on a timeout alone. |
-| `manual_review` | Needs your attention. You receive `payout.review_required`. |
+| `uncertain` | The provider's answer was unclear, for example a timeout or a dropped connection. Capisum checks the status with the provider, never sends it again on its own, and never marks it failed on a timeout or connection error alone. |
+| `manual_review` | Needs your attention, for example the provider refused or failed the payout after it was sent. You receive `payout.review_required`. |
 | `completed` | The provider confirmed the payout. Final. |
-| `failed` | Final failure: the provider never accepted the payout, every attempt failed, or your team resolved it as failed in the dashboard. |
+| `failed` | Final failure: the provider refused the payout before the request was sent, every attempt failed, or your team resolved it as failed or not processed in the dashboard. |
 | `refunded` | The provider reversed a payout after it succeeded. The money is back in your provider balance. |
-| `cancelled` | The payout was cancelled. Final. |
+| `cancelled` | You cancelled the payout before it was ever sent to the provider. Final. You receive `transaction.cancelled`. |
 
 When something goes wrong, `failure` explains it: `code`, `message`, `at`, `retryable`, `stage` (`pre_submission`, `provider_submission`, `provider_confirmation`, `operator` or `unknown`), `submitted_to_provider`, and `provider_message` when the provider sent one. Common `failure.code` values:
 
@@ -366,10 +379,12 @@ When something goes wrong, `failure` explains it: `code`, `message`, `at`, `retr
 | --- | --- |
 | `CIRCUIT_OPEN` | The provider is paused, so the payout is waiting in `queued`. Nothing was sent. |
 | `PROVIDER_FAILED` | The provider reported the attempt failed. The payout waits in `manual_review`. |
+| `INVALID_ACCOUNT`, `INSUFFICIENT_FUNDS`, `LIMIT_EXCEEDED` | The provider refused the payout. If the request had already been sent, the payout waits in `manual_review` with this code. If it was refused before it was sent, the payout is `failed`. |
 | `PRIOR_ATTEMPT_UNVERIFIED` | Capisum couldn't confirm that an earlier attempt failed, so it didn't send again. |
 | `PROVIDER_FAILED_MAX_ATTEMPTS` | The provider failed the payout on every attempt. Final. |
-| `NOT_PROCESSED` | The provider has no record of an `uncertain` payout, so it was never accepted. Final. |
-| `PROVIDER_TIMEOUT`, `PROVIDER_IP_NOT_WHITELISTED` | The provider didn't answer in time, or blocked Capisum's IP. |
+| `NOT_PROCESSED` | Your team resolved the payout as not processed in the dashboard after confirming with the provider that it never executed. Final. Capisum never sets it from a status check alone. |
+| `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE` | The provider didn't answer in time, or the connection dropped (reset, closed or DNS failure) before an answer arrived. The payout is `uncertain`, not `failed`. |
+| `PROVIDER_IP_NOT_WHITELISTED` | The provider blocked Capisum's IP. Like other refusals, the payout waits in `manual_review` if the request had been sent. |
 | `PROVIDER_REVERSED` | The provider reversed the payout. |
 
 ### When a provider is paused
@@ -384,7 +399,8 @@ If pauses repeat, check your provider account: balance, API keys and IP allowlis
 
 ### After a payout is sent
 
-- **A payout stays with the provider that was selected.** Capisum never moves a payout to another provider and never retries it under a new reference automatically, because no provider guarantees that a payout it reports as failed never pays the recipient. A sent payout that the provider reports as failed waits in `manual_review`.
+- **A payout stays with the provider that was selected.** Capisum never moves a payout to another provider, before or after it is sent, and never retries it under a new reference automatically, because no provider guarantees that a payout it reports as failed never pays the recipient. A sent payout that the provider refuses or reports as failed waits in `manual_review` with the provider's `failure.code`.
+- **A sent payout is never sent again automatically.** When the answer was unclear (a timeout or a dropped connection), Capisum asks the provider for the payout's status. A clear answer is applied. Anything else keeps the payout `uncertain` or moves it to `manual_review`.
 - **A provider success always wins.** If the provider confirms success after Capisum treated the attempt as failed, the payout moves to `completed`. If more than one attempt may have paid out, Capisum records a `duplicate_risk` event and alerts your team.
 - **Reversals are reflected.** If the provider reverses a completed payout, it moves to `refunded` and you receive `transaction.refunded`.
 - **Webhooks aren't the only signal.** For three days after an attempt fails or succeeds, Capisum re-checks it with the provider, so a late success or reversal is caught even if the provider's webhook never arrives.
@@ -394,7 +410,7 @@ If pauses repeat, check your provider account: balance, API keys and IP allowlis
 - `selected_provider` is the provider that received the payout.
 - `source` is `currency_default` when your dashboard default chose the provider, or `request_provider` when the request `provider` did.
 - `request_provider_overridden` is `true` when a default replaced the `provider` you sent.
-- `rule_id` is `null`, `fallback_providers` is empty and `candidates` holds only the selected provider. `mode` is deprecated.
+- `rule_id` is `null`, `fallback_providers` is empty and `candidates` holds only the selected provider. `mode` is deprecated: it's `respect_api_provider` when the request `provider` chose the provider, and `enforce_dashboard_routing` when a dashboard default did.
 - `events` lists decisions taken after creation, oldest first, such as `follow_up_held`, `late_success`, `duplicate_risk` and `reversed`. Each has `at` and `type`, and may have `provider`, `reason`, `error_code` and `attempt_number`. Events never contain provider messages, raw responses or recipient details.
 
 ## Errors
@@ -407,11 +423,11 @@ Errors use the standard envelope described in [Errors](/guides/errors).
 | `PAYOUT_RAIL_REQUIRED` | 400 | Several rails match and `destination.rail` is missing | Send one of the rails in `details.rails`. |
 | `NO_ROUTE_FOUND` | 404 | No payout default for the currency and no `provider` in the request | Set a default in the dashboard or send `provider`. |
 | `PROVIDER_NOT_CONNECTED` | 400 | The default or requested provider isn't connected in this environment | Connect it, use the right API key, or change the default. |
-| `UNSUPPORTED_OPERATION` | 400 | The default or requested provider doesn't offer payouts (for example Bitnob) | Use a provider that pays out in the currency. |
-| `ALREADY_EXISTS` | 409 | Another transaction already uses this `reference` | Send a unique `reference` or leave it out. |
+| `UNSUPPORTED_OPERATION` | 400 | The default or requested provider doesn't offer payouts (for example Bitnob) | With a default for the currency, change the default (it beats the request `provider`). Without one, send a `provider` that pays out in the currency. |
+| `ALREADY_EXISTS` | 409 | Another transaction in this workspace and environment already uses this `reference` | Send a unique `reference` or leave it out. |
 | `DUPLICATE_IDEMPOTENCY_KEY` | 409 | The idempotency key clashed with another transaction | Retry the same request, or use a new key for a new payout. |
 | `TRANSACTION_NOT_FOUND` | 404 | Unknown ID or reference on lookup, verify or retry | Check the ID and the API key's environment. |
-| `INVALID_STATUS_TRANSITION` | 409 | Retry of a payout that isn't in `manual_review`, is in flight, or is inside the settle window | Wait, or check `details.retry_after`. |
+| `INVALID_STATUS_TRANSITION` | 409 | Retry of a payout that isn't in `manual_review`, is in flight, or is inside the settle window, or whose status changed during the retry | Wait, or check `details.retry_after`. If the status changed, fetch the payout again. |
 | `PROVIDER_TIMEOUT` | 502 | The provider didn't answer a verify call in time | Try verify again later. |
 | `PROVIDER_ERROR` | 400 or 502 | The provider rejected a verify call | Check `retryable`. |
 | `RATE_LIMIT_EXCEEDED` | 429 | Too many requests for your API key | Back off and retry. |
@@ -425,6 +441,7 @@ Errors use the standard envelope described in [Errors](/guides/errors).
 | `payout.failed` | The payout reached `failed`. |
 | `payout.review_required` | The payout moved to `manual_review`. |
 | `transaction.refunded` | The provider reversed a completed payout. |
+| `transaction.cancelled` | You cancelled a payout that was never sent. |
 
 ```json
 {

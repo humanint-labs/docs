@@ -1,18 +1,18 @@
 ---
 title: "Collect payments"
-sidebarTitle: "Collect payments"
-description: "Receive bank transfers into Virtual Accounts and crypto deposits into wallet addresses, then track every deposit as a pay_in transaction."
+sidebarTitle: "Collections"
+description: "Receive bank transfers into virtual accounts and crypto deposits into wallet addresses, then track every deposit as a pay_in transaction."
 keywords: ["collect payments", "pay-in", "pay_in", "deposit", "transaction.settled", "merchant wallet", "bank transfer", "crypto deposit", "verify transaction", "transactions"]
 icon: "hand-holding-dollar"
 ---
 
-Capisum collects money in two ways today: **bank transfers** into [Virtual Accounts](/services/virtual-accounts) and **crypto deposits** into wallet addresses ([Crypto payments](/services/crypto-payments)). Either way, the money lands in your own account with the provider you connected, and Capisum records each deposit as a `pay_in` transaction. You follow those transactions with webhooks (`transaction.settled`) and with [`GET /v1/transactions`](/api-reference), [`GET /v1/transactions/{id}`](/api-reference), [`GET /v1/transactions/ref/{reference}`](/api-reference) and [`POST /v1/transactions/{id}/verify`](/api-reference).
+Capisum collects money in two ways today: **bank transfers** into [Virtual accounts](/services/virtual-accounts) and **crypto deposits** into wallet addresses ([Crypto payments](/services/crypto-payments)). Either way, the money lands in your own account with the provider you connected, and Capisum records each deposit as a `pay_in` transaction. You follow those transactions with webhooks (`transaction.settled`) and with [`GET /v1/transactions`](/api-reference), [`GET /v1/transactions/{id}`](/api-reference), [`GET /v1/transactions/ref/{reference}`](/api-reference) and [`POST /v1/transactions/{id}/verify`](/api-reference).
 
 ## Availability
 
 | Capability | Status |
 | --- | --- |
-| Bank transfers into Virtual Accounts (`POST /v1/pay-in-destinations`, `type: bank_account`) | Available |
+| Bank transfers into virtual accounts (`POST /v1/pay-in-destinations`, `type: bank_account`) | Available |
 | Crypto deposits to a customer address (`POST /v1/pay-in-destinations`, `type: crypto_address`) | Available |
 | Crypto deposits to your own wallet (`POST /v1/transactions/pay-in/merchant-wallet`) | Available |
 | List, look up and re-verify transactions | Available |
@@ -21,7 +21,7 @@ Capisum collects money in two ways today: **bank transfers** into [Virtual Accou
 | Refunds | Planned |
 
 <Note>
-  **Planned:** card payments and hosted checkout pages, and refunds. Neither is available today: there is no card or checkout endpoint, and the API has no refund endpoint. Return money to a payer with a [payout](/services/send-money) or from your provider's own dashboard.
+  **Planned:** card payments and hosted checkout pages, and refunds. Neither is available today: there is no card or checkout endpoint. Refunds aren't available through Capisum yet; refund from your provider's dashboard.
 </Note>
 
 ## Providers and countries
@@ -42,14 +42,14 @@ Per-provider account rules (permanent or temporary accounts, BVN, networks) are 
 - **A connected provider account** in the same environment as your API key. The provider approves your business, holds the funds and settles them to you. Capisum never holds money. See [Provider connections](/services/provider-connections).
 - **The provider's webhook pointed at Capisum.** Capisum only learns about deposits from provider webhooks, so paste the Capisum webhook URL from the dashboard into each provider's portal.
 - **Your webhook endpoint** configured in the dashboard for the environment. See [Webhooks](/guides/webhooks).
-- **A provider choice:** a dashboard default for the currency or asset (Virtual Account default for fiat, crypto wallet default for an asset), or `provider` on the request. A default always wins over `provider`. See [Routing](/services/routing).
+- **A provider choice:** a dashboard default for the currency or asset (virtual account default for fiat, crypto wallet default for an asset), or `provider` on the request. A default always wins over `provider`. See [Routing](/services/routing).
 
 ## Provider requirements
 
 Collecting money depends on settings in your provider account, not in Capisum:
 
 - **Webhooks:** each provider must send its webhooks to your Capisum webhook URL. Without them, deposits never appear in Capisum.
-- **Temporary Virtual Accounts:** Paystack and Fincra must enable Pay with Transfer, and PalmPay must enable Pay with Bank Transfer.
+- **Temporary virtual accounts:** Paystack and Fincra must enable Pay with Transfer, and PalmPay must enable Pay with Bank Transfer.
 - **IP allowlists:** Fincra and Flutterwave (and PalmPay live) need `209.71.85.56` on their allowlist.
 - **PalmPay permanent accounts:** set the virtual account notify URL in the PalmPay portal to your Capisum PalmPay webhook URL.
 
@@ -61,10 +61,10 @@ See [Getting your provider accounts](/guides/provider-onboarding) for the full c
 
 <Steps>
   <Step title="Give the payer somewhere to pay">
-    Create a customer and a destination for them: a `bank_account` Virtual Account ([Virtual accounts](/services/virtual-accounts)) or a `crypto_address` ([Crypto payments](/services/crypto-payments)). Show the payer the destination's `details`.
+    Create a customer and a destination for them: a `bank_account` virtual account ([Virtual accounts](/services/virtual-accounts)) or a `crypto_address` ([Crypto payments](/services/crypto-payments)). Show the payer the destination's `details`.
   </Step>
   <Step title="The payer sends money">
-    The provider credits your provider account and sends Capisum a webhook. Capisum matches it to the destination, confirms the deposit with the provider, and creates a `pay_in` transaction linked to the customer (`customer_id`) and the destination (`pay_in_destination_id`).
+    The provider credits your provider account and sends Capisum a webhook. Capisum matches it to the destination, confirms the deposit with the provider where a status check is supported (otherwise it relies on the provider's signed webhook), and creates a `pay_in` transaction linked to the customer (`customer_id`) and the destination (`pay_in_destination_id`).
   </Step>
   <Step title="You receive a webhook">
     Capisum sends `transaction.settled` (or `transaction.failed`) to your endpoint. Credit the customer once, keyed on `transaction_id`.
@@ -139,7 +139,7 @@ What happens:
 3. If the provider call fails, the transaction becomes `failed` and the request returns the error.
 4. When the deposit arrives, the transaction moves to `settled` and you receive `transaction.settled`. A deposit smaller than `amount` does not settle the transaction.
 
-Fiat providers (Fincra, Flutterwave, Paystack, PalmPay) do not support this endpoint. Use Virtual Accounts for fiat.
+Fiat providers (Fincra, Flutterwave, Paystack, PalmPay) do not support this endpoint. Use virtual accounts for fiat.
 
 ### Find transactions
 
@@ -163,10 +163,16 @@ curl "https://api.capisum.com/v1/transactions?type=pay_in&status=settled&environ
       "pay_in_destination_id": "pid_1a2b3c4d5e6f7a8b9c0d1e"
     }
   ],
-  "limit": 20,
-  "hasMore": false,
-  "nextCursor": null,
-  "prevCursor": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01"
+  "meta": {
+    "request_id": "req_3f9a1c2b7d4e8f0a1b2c3d4e",
+    "timestamp": "2026-12-17T10:15:00.000Z",
+    "pagination": {
+      "limit": 20,
+      "has_more": false,
+      "next_cursor": null,
+      "prev_cursor": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01"
+    }
+  }
 }
 ```
 
@@ -230,7 +236,7 @@ Every `pay_in` transaction says where it was paid in `deposit`:
   </Tab>
 </Tabs>
 
-`destination_tag` appears for assets that use one. Older Virtual Account transactions can have `deposit: null`.
+`destination_tag` appears for assets that use one. Older virtual account transactions can have `deposit: null`.
 
 ### Moving Quidax deposits to your main account
 

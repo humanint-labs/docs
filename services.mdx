@@ -11,22 +11,22 @@ Capisum is organized around what you want to do. Pick a service, connect a provi
 ## Move money
 
 <Columns cols={2}>
-  <Card title="Create virtual accounts" icon="building-columns" href="/services/virtual-accounts">
+  <Card title="Virtual accounts" icon="building-columns" href="/services/virtual-accounts">
     Give each customer a bank account number to pay into. Available.
   </Card>
-  <Card title="Collect payments" icon="hand-holding-dollar" href="/services/collect-payments">
+  <Card title="Collections" icon="hand-holding-dollar" href="/services/collect-payments">
     Receive bank transfers and crypto deposits, and track each pay-in. Available.
   </Card>
-  <Card title="Send money" icon="money-bill-transfer" href="/services/send-money">
+  <Card title="Payouts" icon="money-bill-transfer" href="/services/send-money">
     Pay out to bank accounts, mobile money wallets and crypto wallets. Available.
   </Card>
-  <Card title="Verify bank accounts" icon="user-check" href="/services/verify-bank-accounts">
-    Check the account name before you pay. Available.
+  <Card title="Account verification" icon="user-check" href="/services/verify-bank-accounts">
+    Check the NGN bank account name before you pay. Available.
   </Card>
-  <Card title="Accept crypto payments" icon="coins" href="/services/crypto-payments">
+  <Card title="Crypto payments" icon="coins" href="/services/crypto-payments">
     Give customers deposit addresses for stablecoins and other assets. Available.
   </Card>
-  <Card title="Convert currencies" icon="arrow-right-arrow-left" href="/services/currency-conversion">
+  <Card title="Currency conversion" icon="arrow-right-arrow-left" href="/services/currency-conversion">
     Planned. Not available yet.
   </Card>
 </Columns>
@@ -34,10 +34,10 @@ Capisum is organized around what you want to do. Pick a service, connect a provi
 ## Configure
 
 <Columns cols={2}>
-  <Card title="Configure routing" icon="route" href="/services/routing">
+  <Card title="Routing" icon="route" href="/services/routing">
     Choose a default provider for each currency or asset. Available.
   </Card>
-  <Card title="Manage provider connections" icon="plug" href="/services/provider-connections">
+  <Card title="Provider connections" icon="plug" href="/services/provider-connections">
     Connect your provider accounts, or ask us for help opening one. Available.
   </Card>
 </Columns>
@@ -47,15 +47,15 @@ Capisum is organized around what you want to do. Pick a service, connect a provi
 | Service | Status | Main endpoint |
 | --- | --- | --- |
 | Virtual accounts | Available | `POST /v1/pay-in-destinations` |
-| Collect payments (bank transfer, crypto) | Available | `GET /v1/transactions` |
-| Send money | Available | `POST /v1/transactions/payout` |
-| Verify bank accounts | Available | `POST /v1/verify/account` |
-| Crypto deposit addresses | Available | `POST /v1/pay-in-destinations` |
-| Routing defaults | Available | Set in the dashboard; applied to API requests |
+| Collections (bank transfer, crypto) | Available | `GET /v1/transactions` |
+| Payouts | Available | `POST /v1/transactions/payout` |
+| Account verification | Available | `POST /v1/verify/account` |
+| Crypto payments (deposit addresses) | Available | `POST /v1/pay-in-destinations` |
+| Routing | Available | Set in the dashboard; applied to API requests |
 | Provider connections | Available | Set in the dashboard; `GET /v1/providers` |
 | Currency conversion | Planned | None yet |
 | Card payments and hosted checkout | Planned | None yet |
-| Refunds | Planned | None yet. Refund through your provider directly |
+| Refunds | Planned | None yet. Refunds aren't available through Capisum yet; refund from your provider's dashboard. |
 
 <Note>
 Planned services aren't available through the API yet. We don't publish dates for them. To tell us what you need, email [hello@capisum.com](mailto:hello@capisum.com).

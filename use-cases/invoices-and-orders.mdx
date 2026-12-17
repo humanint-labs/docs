@@ -1,7 +1,7 @@
 ---
 title: "Get paid for invoices and orders"
 sidebarTitle: "Invoices and orders"
-description: "Collect B2B invoice and phone or WhatsApp order payments by bank transfer to a per-invoice or standing Virtual Account, or by crypto, and reconcile every payment automatically."
+description: "Collect B2B invoice and phone or WhatsApp order payments by bank transfer to a per-invoice or standing virtual account, or by crypto, and reconcile every payment automatically."
 keywords: ["invoice payments", "B2B payments", "wholesaler", "distributor", "importer", "trade customer", "WhatsApp orders", "temporary virtual account", "permanent virtual account", "crypto payment", "merchant wallet", "reconciliation", "transaction.settled"]
 icon: "file-invoice-dollar"
 ---
@@ -22,7 +22,7 @@ icon: "file-invoice-dollar"
     Account details on every invoice, a standing account to pay into, or a crypto address.
   </Card>
   <Card title="What you'll use" icon="plug">
-    Customers, Virtual Accounts, merchant-wallet pay-ins and `GET /v1/transactions`.
+    Customers, virtual accounts, merchant-wallet pay-ins and `GET /v1/transactions`.
   </Card>
 </Columns>
 
@@ -314,7 +314,7 @@ flowchart TB
     Print the account number, bank, account name and amount (or the address and network) on the invoice or WhatsApp message. For per-invoice accounts, show `details.expires_at` from the response: providers adjust the window.
   </Step>
   <Step title="Reconcile every day">
-    List settled pay-ins and match each one to an invoice by `pay_in_destination_id`, `customer_id` or `id`. The list has no customer filter, so match on the fields of each transaction. Page with `starting_after` while `hasMore` is `true`.
+    List settled pay-ins and match each one to an invoice by `pay_in_destination_id`, `customer_id` or `id`. The list has no customer filter, so match on the fields of each transaction. Pass `meta.pagination.next_cursor` as `starting_after` while `meta.pagination.has_more` is `true`.
 
     <CodeGroup>
     ```bash cURL
@@ -329,9 +329,9 @@ flowchart TB
       url.search = new URLSearchParams({ type: "pay_in", status: "settled", created_after: since, limit: "100" });
       if (cursor) url.searchParams.set("starting_after", cursor);
       const res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` } });
-      const page = await res.json();
-      for (const tx of page.data) await ledger.ensureApplied(tx); // idempotent
-      cursor = page.hasMore ? page.nextCursor : null;
+      const { data, meta } = await res.json();
+      for (const tx of data) await ledger.ensureApplied(tx); // idempotent
+      cursor = meta.pagination.has_more ? meta.pagination.next_cursor : null;
     } while (cursor);
     ```
     </CodeGroup>
@@ -350,9 +350,16 @@ flowchart TB
           "pay_in_destination_id": "pid_5d4c3b2a1f0e9d8c7b6a5f"
         }
       ],
-      "limit": 100,
-      "hasMore": false,
-      "nextCursor": null
+      "meta": {
+        "request_id": "req_3f9a1c2b7d4e8f0a1b2c3d4e",
+        "timestamp": "2026-12-17T08:00:00.000Z",
+        "pagination": {
+          "limit": 100,
+          "has_more": false,
+          "next_cursor": null,
+          "prev_cursor": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01"
+        }
+      }
     }
     ```
     </Accordion>

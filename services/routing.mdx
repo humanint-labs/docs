@@ -22,10 +22,10 @@ Routing is deliberately simple. A dashboard default always wins. Without a defau
 | Routing discovery with `GET /v1/capabilities` | Available |
 | `routing` snapshot on routed transactions | Available |
 | Defaults for crypto payouts, balance or status calls | Not offered: always send `provider` |
-| Automatic failover, backup providers, rule-based or smart routing | Not available |
+| Automatic failover, backup providers, rule-based or smart routing | Not offered, by design: each provider is a separate account you own, and switching could pay twice |
 
 <Note>
-  Capisum has no automatic failover and no smart routing. A payment only ever goes to the one provider selected when it was created. If that provider is down, the payment waits or fails. It never moves to another provider.
+  Capisum has no automatic failover and no smart routing. A payment only ever goes to the one provider selected when it was created. If that provider is down, the payment waits or fails. It never moves to another provider, before or after it's sent.
 </Note>
 
 ## Providers and countries
@@ -184,7 +184,7 @@ The examples assume NGN has Paystack as its payout default, and that Quidax is a
         "amount": 500000,
         "currency": "NGN",
         "provider": "paystack",
-        "reference": "pout_8k2m4q7x1z",
+        "reference": "pout_8k2m4q7x1z0a3c5e7b9d",
         "routing": {
           "mode": "enforce_dashboard_routing",
           "source": "currency_default",
@@ -234,7 +234,7 @@ The examples assume NGN has Paystack as its payout default, and that Quidax is a
         "amount": 500000,
         "currency": "NGN",
         "provider": "paystack",
-        "reference": "pout_2n6r9t3w5y",
+        "reference": "pout_2n6r9t3w5y1b4d6f8a0c",
         "routing": {
           "mode": "enforce_dashboard_routing",
           "source": "currency_default",
@@ -251,7 +251,7 @@ The examples assume NGN has Paystack as its payout default, and that Quidax is a
     }
     ```
 
-    With no NGN default, the same request goes to Quidax, with `source: "request_provider"` and `request_provider_overridden: false`.
+    With no NGN default, the same request goes to Quidax, with `source: "request_provider"`, `mode: "respect_api_provider"` and `request_provider_overridden: false`.
   </Tab>
 </Tabs>
 
@@ -270,7 +270,7 @@ Transactions that Capisum routed carry a `routing` object. It's `null` on transa
 | `candidates` | The selected provider only. Capisum doesn't keep backups. |
 | `fallback_providers` | Always empty for new transactions |
 | `rule_id` | Always `null` for new transactions |
-| `mode` | Deprecated. Don't build logic on it. |
+| `mode` | Deprecated. Don't build logic on it. It's `enforce_dashboard_routing` when a dashboard default chose the provider and `respect_api_provider` when the request `provider` did. |
 | `events` | Payout decisions after creation, oldest first, such as `follow_up_held`, `late_success`, `duplicate_risk` or `reversed`. See [Send money](/services/send-money). |
 
 ### Which requests use routing
@@ -278,7 +278,8 @@ Transactions that Capisum routed carry a `routing` object. It's `null` on transa
 | Request | Route lookup | Notes |
 | --- | --- | --- |
 | [`POST /v1/transactions/payout`](/api-reference) | Payout default for `currency` | Fiat only. Crypto payouts need `provider`. |
-| [`POST /v1/verify/account`](/api-reference) | Payout default for `currency` | Fails with `UNSUPPORTED_OPERATION` if that provider can't verify accounts. Capisum doesn't try another one. |
+| [`POST /v1/verify/account`](/api-reference) | Payout default for `currency` | Fails with `UNSUPPORTED_OPERATION` if that provider can't verify accounts. Capisum doesn't try another one. The response's `request_provider_overridden` is `true` when the default replaced the `provider` you sent. |
+| [`POST /v1/customers`](/api-reference), [`POST /v1/customers/{id}/kyc`](/api-reference) | Virtual account or crypto wallet default for `currency` | Without `currency` no default applies: Capisum uses the request `provider` (it must be connected), else the one provider the customer is already linked to, else fails with `NO_ROUTE_FOUND`. |
 | [`POST /v1/pay-in-destinations`](/api-reference) | Virtual account default (`bank_account`) or crypto wallet default (`crypto_address`) for `currency` | |
 | [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference) | Crypto wallet default for the asset | |
 | [`GET /v1/providers/{slug}/balance`](/api-reference), [`GET /v1/providers/{slug}/status`](/api-reference) | None | The provider in the path must be connected |
@@ -317,7 +318,7 @@ A payout stays with the provider chosen when it was created:
 | --- | --- | --- | --- |
 | `NO_ROUTE_FOUND` | 404 | No default for the operation and currency, and no `provider` in the request | Set a default under **Routing**, or send `provider` |
 | `PROVIDER_NOT_CONNECTED` | 400 | The default or the request `provider` isn't connected in the API key's environment. `details` includes `provider` and `environment`, and `connected_in` when it's connected in the other environment. | Reconnect the provider, change the default, or use an API key from the right environment |
-| `UNSUPPORTED_OPERATION` | 400 | Account verification resolved to a provider that can't verify accounts | Pass a `provider` that verifies accounts, or change the payout default |
+| `UNSUPPORTED_OPERATION` | 400 | Account verification resolved to a provider that can't verify accounts | If a payout default is set for the currency, change it: the default always beats the request `provider`. With no default, pass a `provider` that verifies accounts. |
 | `VALIDATION_ERROR` | 400 | The selected provider doesn't support the currency, rail or destination, or required destination fields are missing | Fix the request, or route the currency to a provider that supports it |
 
 All errors use the standard error shape. See [Errors](/guides/errors).
@@ -332,7 +333,7 @@ The routing-related event is `payout.review_required`, which Capisum sends when 
 {
   "event": "payout.review_required",
   "transaction_id": "9b2f6c1e-4a7d-4e2b-9c1a-3f5e8d7a6b10",
-  "reference": "pout_8k2m4q7x1z",
+  "reference": "pout_8k2m4q7x1z0a3c5e7b9d",
   "status": "manual_review",
   "data": {
     "id": "9b2f6c1e-4a7d-4e2b-9c1a-3f5e8d7a6b10",

@@ -1,86 +1,127 @@
 ---
 title: "Pagination"
 sidebarTitle: "Pagination"
-description: "Cursor-based pagination for listing transactions with starting_after and ending_before."
-keywords: ["pagination", "cursor", "starting_after", "ending_before", "list transactions"]
+description: "Cursor-based pagination for list endpoints with limit, starting_after and ending_before."
+keywords: ["pagination", "cursor", "starting_after", "ending_before", "has_more", "next_cursor", "list transactions"]
 icon: "list"
 ---
 
-`GET /v1/transactions` returns a cursor-paginated list. Use query parameters to page forward and backward through results.
+List endpoints return one page of results at a time. `GET /v1/transactions`, `GET /v1/customers` and `GET /v1/pay-in-destinations` use cursor pagination: you pass the ID of an item you've already seen, and Capisum returns the items after (or before) it, newest first.
 
 ## Response shape
+
+The page of items is in `data`. Pagination details are in `meta.pagination`.
 
 ```json
 {
   "data": [
     {
-      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "id": "3f2b9c1e-7a4d-4e8b-9c0f-1d2e3a4b5c6d",
       "type": "payout",
       "status": "settled",
-      "reference": "txn_abc123"
+      "reference": "payout_2026_12_17_0042"
+    },
+    {
+      "id": "8d4e2f6a-1b3c-4d5e-8f9a-0b1c2d3e4f5a",
+      "type": "payout",
+      "status": "processing",
+      "reference": "payout_2026_12_17_0041"
     }
   ],
-  "hasMore": true,
-  "nextCursor": "550e8400-e29b-41d4-a716-446655440000",
-  "prevCursor": "660e8400-e29b-41d4-a716-446655440001"
+  "meta": {
+    "request_id": "req_3f9a1c2b7d4e8f0a1b2c3d4e",
+    "timestamp": "2026-12-17T10:15:00.000Z",
+    "pagination": {
+      "limit": 2,
+      "has_more": true,
+      "next_cursor": "8d4e2f6a-1b3c-4d5e-8f9a-0b1c2d3e4f5a",
+      "prev_cursor": "3f2b9c1e-7a4d-4e8b-9c0f-1d2e3a4b5c6d"
+    }
+  }
 }
 ```
 
 | Field | Description |
 | --- | --- |
-| `data` | Array of transactions for this page |
-| `hasMore` | `true` when additional pages exist in the current direction |
-| `nextCursor` | Pass as `starting_after` to fetch the next page |
-| `prevCursor` | Pass as `ending_before` to fetch the previous page |
+| `data` | The items on this page, newest first |
+| `meta.pagination.limit` | The page size used for this request |
+| `meta.pagination.has_more` | `true` when more items exist in the direction you're paging |
+| `meta.pagination.next_cursor` | ID of the last item on the page when `has_more` is `true`, otherwise `null`. Pass it as `starting_after` to get the next page. |
+| `meta.pagination.prev_cursor` | ID of the first item on the page, or `null` when the page is empty. Pass it as `ending_before` to get the previous page. |
 
 ## Query parameters
 
 | Parameter | Default | Description |
 | --- | --- | --- |
-| `limit` | `20` | Page size (1–100) |
-| `starting_after` | — | Transaction ID cursor for the next page |
-| `ending_before` | — | Transaction ID cursor for the previous page |
+| `limit` | `20` | Page size, 1 to 100 |
+| `starting_after` | — | An item ID. Returns the items after it (older items). |
+| `ending_before` | — | An item ID. Returns the items before it (newer items). |
 
-You can combine pagination with filters such as `type`, `status`, `provider`, and `search`. See `GET /v1/transactions` in the API reference.
+You can combine pagination with each endpoint's filters, such as `type`, `status`, `provider` and `search` on `GET /v1/transactions`. See the [API reference](/api-reference).
 
 ## Forward pagination
 
 ```bash
 # First page
-curl -s "$CAPISUM_BASE_URL/v1/transactions?type=payout&limit=20" \
+curl -s "https://api.capisum.com/v1/transactions?type=payout&limit=20" \
   -H "Authorization: Bearer $CAPISUM_API_KEY"
 
-# Next page (use nextCursor from the previous response)
-curl -s "$CAPISUM_BASE_URL/v1/transactions?type=payout&limit=20&starting_after=550e8400-e29b-41d4-a716-446655440000" \
+# Next page: pass meta.pagination.next_cursor from the previous response
+curl -s "https://api.capisum.com/v1/transactions?type=payout&limit=20&starting_after=8d4e2f6a-1b3c-4d5e-8f9a-0b1c2d3e4f5a" \
   -H "Authorization: Bearer $CAPISUM_API_KEY"
 ```
 
 ## Backward pagination
 
 ```bash
-curl -s "$CAPISUM_BASE_URL/v1/transactions?type=payout&limit=20&ending_before=660e8400-e29b-41d4-a716-446655440001" \
+# Previous page: pass meta.pagination.prev_cursor from the current response
+curl -s "https://api.capisum.com/v1/transactions?type=payout&limit=20&ending_before=3f2b9c1e-7a4d-4e8b-9c0f-1d2e3a4b5c6d" \
   -H "Authorization: Bearer $CAPISUM_API_KEY"
 ```
 
 <Tip>
-  Do not use `starting_after` and `ending_before` on the same request. Pick one direction per call.
+  Send either `starting_after` or `ending_before`, not both. Pick one direction per request.
 </Tip>
 
-## Implementation pattern
+## Read every page
+
+```javascript
+async function listAllPayouts() {
+  const items = [];
+  let cursor = null;
+
+  do {
+    const url = new URL("https://api.capisum.com/v1/transactions");
+    url.searchParams.set("type", "payout");
+    url.searchParams.set("limit", "100");
+    if (cursor) url.searchParams.set("starting_after", cursor);
+
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` },
+    });
+    const { data, meta } = await res.json();
+
+    items.push(...data);
+    cursor = meta.pagination.has_more ? meta.pagination.next_cursor : null;
+  } while (cursor);
+
+  return items;
+}
+```
 
 <Steps>
   <Step title="Fetch the first page">
-    Call `GET /v1/transactions` with your filters and `limit`.
+    Call the list endpoint with your filters and a `limit`.
   </Step>
-  <Step title="Check hasMore">
-    When `hasMore` is `true`, more results exist beyond this page.
+  <Step title="Check has_more">
+    When `meta.pagination.has_more` is `true`, more items exist after this page.
   </Step>
-  <Step title="Pass nextCursor">
-    Set `starting_after` to `nextCursor` and repeat until `hasMore` is `false`.
+  <Step title="Pass next_cursor">
+    Set `starting_after` to `meta.pagination.next_cursor` and repeat until `has_more` is `false`.
   </Step>
 </Steps>
 
 ## Related
 
-- `GET /v1/transactions` in the API reference
-- [Payout integration guide](/services/send-money) for filtering by `type=payout`
+- [API reference](/api-reference) for each list endpoint's filters
+- [Send money](/services/send-money) for filtering by `type=payout`

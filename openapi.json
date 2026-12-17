@@ -18,10 +18,6 @@
     {
       "url": "https://api.capisum.com",
       "description": "Production"
-    },
-    {
-      "url": "http://localhost:3000",
-      "description": "Local development"
     }
   ],
   "tags": [
@@ -207,11 +203,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "description": "Returns the latest health snapshot for a provider in the API key's environment. If no health data exists, `status` is `unknown` and every other field is `null`.",
+        "description": "Returns the latest health snapshot for a provider in the API key's environment. If no health data exists, `status` is `unknown` and every other field is `null`. A provider that is not connected in this environment returns `400 PROVIDER_NOT_CONNECTED`.",
         "security": [
           {
             "apiKeyAuth": []
@@ -248,17 +247,20 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "403": {
+            "$ref": "#/components/responses/PlanLimitExceeded"
           },
           "502": {
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Returns the available balance for a connected provider in the API key's environment. Amounts are in minor units (for example, `500000` = ₦5,000.00 in NGN; Quidax crypto uses 8 decimals). Supported for `fincra`, `paystack`, `flutterwave`, `palmpay`, `quidax` and `bitnob`.",
+        "description": "Returns the available balance for a connected provider in the API key's environment. Amounts are in minor units (for example, `500000` = ₦5,000.00 in NGN; Quidax crypto uses 8 decimals). Supported for `fincra`, `paystack`, `flutterwave`, `palmpay`, `quidax` and `bitnob`. The provider is the `{slug}` path segment; there is no default provider for balance checks.",
         "security": [
           {
             "apiKeyAuth": []
@@ -305,11 +307,14 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
+          "403": {
+            "$ref": "#/components/responses/PlanLimitExceeded"
           },
           "502": {
             "$ref": "#/components/responses/ProviderError"
@@ -358,6 +363,9 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/PlanLimitExceeded"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -365,7 +373,7 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Resolve a bank account name before paying it. Verification picks its provider exactly like the payout that follows, so the provider that confirms the account is the provider that will send the payout: the dashboard payout default for `currency` when one is set (it always wins over `provider`), otherwise the `provider` you send. With neither, the call fails with `NO_ROUTE_FOUND`. If that provider cannot verify accounts, the call fails with `UNSUPPORTED_OPERATION` instead of using another provider. Use `bank_id` from `GET /v1/reference/banks` when possible.",
+        "description": "Resolve a bank account name before paying it. Verification picks its provider exactly like the payout that follows, so the provider that confirms the account is the provider that will send the payout: the dashboard payout default for `currency` when one is set (it always wins over `provider`), otherwise the `provider` you send. With neither, the call fails with `NO_ROUTE_FOUND`. If that provider cannot verify accounts, the call fails with `UNSUPPORTED_OPERATION` instead of using another provider. The response says which provider verified the account (`provider`) and whether a dashboard default replaced the `provider` you sent (`request_provider_overridden`). Use `bank_id` from `GET /v1/reference/banks` when possible: it is mapped to the verifying provider's own code. If you send both, `bank_id` wins and `bank_code` is ignored.",
         "security": [
           {
             "apiKeyAuth": []
@@ -409,6 +417,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "502": {
             "$ref": "#/components/responses/ProviderError"
@@ -679,7 +690,8 @@
                 "offramp",
                 "conversion"
               ]
-            }
+            },
+            "description": "Filter by transaction type. `refund`, `onramp`, `offramp` and `conversion` are legacy types that only appear on old transactions; Capisum does not offer them today."
           },
           {
             "name": "status",
@@ -932,6 +944,53 @@
         ]
       }
     },
+    "/v1/transactions/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Cancel a payout that was never sent",
+        "operationId": "post_v1_transactions_id_cancel",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "description": "Cancel a payout that Capisum has not sent to the provider. Allowed only when the payout is `queued` (including one waiting while its provider is paused) or in `manual_review`, and no attempt was ever sent to the provider. The payout moves to `cancelled` (final) and Capisum sends the `transaction.cancelled` webhook. If any attempt may have reached the provider, or the payout is in another status, the call fails with `409 INVALID_STATUS_TRANSITION` and nothing changes: a payout that may have been sent can't be cancelled. Only transactions in your API key's environment are found.",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
     "/v1/customers": {
       "post": {
         "tags": [
@@ -960,7 +1019,7 @@
             "$ref": "#/components/responses/Conflict"
           }
         },
-        "description": "Create a Capisum customer, resolve the pay-in provider (dashboard configuration wins over request `provider` when both exist), immediately create the provider customer when the adapter requires one, and return the Capisum customer with selected provider and normalized verification status/requirements. Provider customer IDs stay internal.\n\nSome pay-in providers require `email`, `phone` (E.164), and `country` before they will issue a destination. Supplying them up front avoids a second round trip.\n\n`reference` is your own identifier and is unique per environment — reusing it returns the existing customer instead of creating a duplicate.",
+        "description": "Create a Capisum customer, resolve the pay-in provider (the dashboard pay-in default for `currency` wins over request `provider` when both exist; without `currency`, `provider` is required unless the customer is already bound to one provider), immediately create the provider customer when the adapter requires one, and return the Capisum customer with selected provider and normalized verification status/requirements. Provider customer IDs stay internal.\n\nSome pay-in providers require `email`, `phone` (E.164), and `country` before they will issue a destination. Supplying them up front avoids a second round trip.\n\n`reference` is your own identifier and is unique per environment — reusing it returns the existing customer instead of creating a duplicate.",
         "security": [
           {
             "apiKeyAuth": []
@@ -1148,7 +1207,7 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Submit identity verification for a customer through the pay-in provider's KYC API. Capisum loads the existing ProviderCustomer mapping, translates the provider-neutral payload, submits it to the provider KYC API, and normalizes status to `submitted`, `approved`, `rejected`, or `requires_action`. `provider` / `currency` are optional when the customer was already bound at create time; a dashboard pay-in default for the currency always wins over `provider`.\n\nVirtual Account destinations that require provider KYC stay blocked until the provider reports approval (`verification_status: approved` and destination creation allowed).",
+        "description": "Submit identity verification for a customer through the pay-in provider's KYC API. Capisum loads the existing ProviderCustomer mapping, translates the provider-neutral payload, submits it to the provider KYC API, and normalizes status to `submitted`, `approved`, `rejected`, or `requires_action`. With `currency`, the dashboard pay-in default for that currency always wins over `provider`. Without `currency`, Capisum uses `provider` when sent, else the one provider the customer was bound to at create time; otherwise the call fails with `NO_ROUTE_FOUND` asking for `currency` or `provider` (Capisum never guesses a currency).\n\nVirtual Account destinations that require provider KYC stay blocked until the provider reports approval (`verification_status: approved` and destination creation allowed).",
         "security": [
           {
             "apiKeyAuth": []
@@ -1740,12 +1799,12 @@
           },
           "bank_id": {
             "type": "string",
-            "description": "Capisum canonical bank id from GET /v1/reference/banks (recommended).",
+            "description": "Capisum canonical bank id from GET /v1/reference/banks (recommended). Mapped to the verifying provider's own bank code; wins over `bank_code` when both are sent.",
             "example": "ng.opay"
           },
           "bank_code": {
             "type": "string",
-            "description": "Optional provider-specific bank code escape hatch when bank_id is unavailable."
+            "description": "Escape hatch when `bank_id` is unavailable: the verifying provider's own bank code, sent as-is. Codes differ between providers, so prefer `bank_id`. Ignored when `bank_id` is sent."
           },
           "currency": {
             "type": "string",
@@ -1769,7 +1828,8 @@
           "account_name",
           "account_number",
           "bank_code",
-          "currency"
+          "currency",
+          "request_provider_overridden"
         ],
         "properties": {
           "provider": {
@@ -1787,7 +1847,8 @@
           },
           "bank_code": {
             "type": "string",
-            "example": "100004"
+            "example": "100004",
+            "description": "The verifying provider's bank code that was used."
           },
           "bank_id": {
             "type": "string",
@@ -1796,6 +1857,11 @@
           "currency": {
             "type": "string",
             "example": "NGN"
+          },
+          "request_provider_overridden": {
+            "type": "boolean",
+            "example": false,
+            "description": "True when you sent a `provider` but the dashboard payout default for `currency` chose a different one (same meaning as the payout's `routing.request_provider_overridden`)."
           }
         }
       },
@@ -1977,12 +2043,12 @@
           },
           "bank_id": {
             "type": "string",
-            "description": "Capisum canonical bank id from GET /v1/reference/banks (e.g. ng.opay). Required for many NGN rails.",
+            "description": "Capisum canonical bank id from GET /v1/reference/banks (e.g. ng.opay). Preferred: it is mapped to the bank code of whichever provider sends the payout. Required for many NGN rails.",
             "example": "ng.opay"
           },
           "bank_code": {
             "type": "string",
-            "description": "Corridor bank code when Capisum bank_id is not used."
+            "description": "Escape hatch when `bank_id` is not available: the selected payout provider's own bank code, sent as-is (codes differ between providers). Cannot be combined with `bank_id`."
           },
           "account_name": {
             "type": "string"
@@ -2254,7 +2320,7 @@
           "reference": {
             "type": "string",
             "pattern": "^[a-z0-9_-]{16,50}$",
-            "description": "Optional merchant-facing payout reference (16–50 chars; lowercase letters, digits, `_`, `-`). Capisum generates a provider-safe `pout_*` reference when omitted.",
+            "description": "Optional merchant-facing payout reference (16–50 chars; lowercase letters, digits, `_`, `-`). Capisum generates a provider-safe `pout_*` reference when omitted. Must be unique within your workspace and environment; reusing one fails with `409 ALREADY_EXISTS`.",
             "example": "pout_a1b2c3d4e5f6789012345ab"
           },
           "description": {
@@ -2597,7 +2663,8 @@
               "onramp",
               "offramp",
               "conversion"
-            ]
+            ],
+            "description": "`pay_in` or `payout`. `refund`, `onramp`, `offramp` and `conversion` are legacy types that only appear on old transactions; Capisum does not offer them today."
           },
           "status": {
             "type": "string",
@@ -2691,6 +2758,31 @@
               }
             ]
           },
+          "provider_customer_reference": {
+            "type": "string",
+            "nullable": true,
+            "example": "pout_att_3f9c2a7b1e4d8c0a5b6f2e",
+            "description": "Payouts only: the ID of the latest provider attempt for this payout. `null` for other transaction types and before the first attempt."
+          },
+          "provider_exchange": {
+            "type": "object",
+            "nullable": true,
+            "description": "The provider request and response Capisum recorded for this transaction (the latest payout attempt when there is one). `null` when nothing was recorded.",
+            "required": [
+              "request",
+              "response"
+            ],
+            "properties": {
+              "request": {
+                "nullable": true,
+                "description": "Request body sent to the provider, or `null`."
+              },
+              "response": {
+                "nullable": true,
+                "description": "Response body returned by the provider, or `null`."
+              }
+            }
+          },
           "customer_email": {
             "type": "string",
             "nullable": true
@@ -2706,6 +2798,11 @@
               "production"
             ]
           },
+          "latency_ms": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Milliseconds the latest provider call took (payout submission or wallet pay-in creation), or `null` before any call."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -2717,7 +2814,7 @@
           "authorization_url": {
             "type": "string",
             "format": "uri",
-            "description": "Present on pay-in create responses when the provider returns a checkout URL."
+            "description": "Only on `POST /v1/transactions/pay-in/merchant-wallet` responses, and only when the provider returns a URL for the payer. No supported provider returns one today: wallet pay-ins return the deposit address in `deposit`, so expect this field to be absent."
           }
         }
       },
@@ -2732,7 +2829,7 @@
               "enforce_dashboard_routing"
             ],
             "deprecated": true,
-            "description": "Deprecated. Dashboard defaults now always win over the request `provider`."
+            "description": "Deprecated display value. `enforce_dashboard_routing` when a dashboard default chose the provider (`source: currency_default`), `respect_api_provider` when the request `provider` did. Dashboard defaults always win over the request `provider`."
           },
           "source": {
             "type": "string",
@@ -2754,7 +2851,7 @@
           },
           "selected_provider": {
             "type": "string",
-            "description": "Provider chosen first."
+            "description": "The provider this transaction is sent to. It never changes after creation."
           },
           "fallback_providers": {
             "type": "array",
@@ -3200,7 +3297,7 @@
           "provider": {
             "type": "string",
             "example": "yativo",
-            "description": "Pay-in provider. Used only when the dashboard has no pay-in default for `currency` (a default always wins)."
+            "description": "Pay-in provider. Used only when the dashboard has no pay-in default for `currency` (a default always wins). Send `currency` or `provider`: with neither, the call fails with `NO_ROUTE_FOUND`."
           },
           "currency": {
             "type": "string",
@@ -3345,7 +3442,7 @@
             "$ref": "#/components/schemas/CustomerBusinessKycRequest"
           }
         ],
-        "description": "Provider-neutral KYC/KYB payload. Capisum maps fields onto the selected provider's documented API. `provider` / `currency` are optional when the customer already has a ProviderCustomer binding from create; a dashboard pay-in default for the currency wins over `provider`."
+        "description": "Provider-neutral KYC/KYB payload. Capisum maps fields onto the selected provider's documented API. With `currency`, the dashboard pay-in default for that currency wins over `provider`. Without `currency`, `provider` is used when sent, else the customer's single provider binding from create; otherwise `NO_ROUTE_FOUND`."
       },
       "CustomerIndividualKycRequest": {
         "type": "object",
@@ -3974,6 +4071,16 @@
     "responses": {
       "Unauthorized": {
         "description": "Missing or invalid API key",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "PlanLimitExceeded": {
+        "description": "`PLAN_LIMIT_EXCEEDED`: the workspace's plan does not include this feature (`error.details.feature`, `error.details.required_plan`). Plans are not enforced today, so this error is not currently returned.",
         "content": {
           "application/json": {
             "schema": {

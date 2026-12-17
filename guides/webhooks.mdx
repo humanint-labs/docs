@@ -139,7 +139,8 @@ Capisum emits events when a transaction **status changes** to a mapped terminal 
 | `payout.initiated` | Payout moves from `queued` to `processing` | `processing` |
 | `payout.completed` | Payout reaches `completed` | `completed` |
 | `payout.failed` | Payout reaches `failed` | `failed` |
-| `payout.review_required` | Payout moves to `manual_review` and needs a decision in the dashboard or a retry | `manual_review` |
+| `payout.review_required` | Payout moves to `manual_review` and needs a decision in the dashboard or a retry, for example when the provider refused or failed it after it was sent | `manual_review` |
+| `transaction.cancelled` | A payout that was never sent to the provider is cancelled with `POST /v1/transactions/{id}/cancel` | `cancelled` |
 | `transaction.refunded` | A completed payout is reversed by the provider | `refunded` |
 
 Status changes to `uncertain` or other intermediate states do **not** emit webhooks. Use polling or the dashboard for those cases.
@@ -156,7 +157,7 @@ Fiat virtual-account deposits and crypto wallet deposits both create `pay_in` tr
 
 Creating a crypto wallet address (`processing`) does not emit a webhook by itself — wait for the deposit settlement event. Virtual-account destinations also do not emit a webhook until money arrives.
 
-See [Virtual Accounts](/services/virtual-accounts) and [Crypto addresses](/services/crypto-payments) for how destinations and wallet endpoints map to these events.
+See [Virtual accounts](/services/virtual-accounts) and [Crypto payments](/services/crypto-payments) for how destinations and wallet endpoints map to these events.
 
 ### `payout.initiated`
 
@@ -240,7 +241,7 @@ Fired when the provider confirms the transfer succeeded.
 
 ### `payout.failed`
 
-Fired when the payout reaches a terminal failure state.
+Fired when the payout fails before the money-moving request was sent to the provider (a pre-submission failure), so no money moved and `failure.submitted_to_provider` is `false`. A refusal after the payout was sent fires `payout.review_required` instead, with the same `failure.code`, because the payout may still have moved money.
 
 ```json
 {
@@ -256,7 +257,7 @@ Fired when the payout reaches a terminal failure state.
     "currency": "NGN",
     "provider": "paystack",
     "reference": "pout_vendor_july_002",
-    "provider_reference": "TRF_failed_xyz",
+    "provider_reference": null,
     "provider_customer_reference": "pout_att_01h3example",
     "description": "Vendor payout",
     "destination": {
@@ -268,7 +269,10 @@ Fired when the payout reaches a terminal failure state.
     "failure": {
       "code": "INVALID_ACCOUNT",
       "message": "Could not resolve destination account",
-      "provider_code": "invalid_account_number",
+      "at": "2026-07-11T12:05:45.000Z",
+      "retryable": false,
+      "stage": "pre_submission",
+      "submitted_to_provider": false,
       "provider_message": "Account number is invalid"
     },
     "timeline": [],

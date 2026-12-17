@@ -28,9 +28,9 @@ The provider reviews and approves your business and opens the account in your bu
 
 | Service | Providers |
 | --- | --- |
-| Payouts | Fincra, Paystack, Flutterwave (NGN only), PalmPay, Quidax |
-| Account verification | Fincra, Paystack, Flutterwave, PalmPay, Quidax |
-| Virtual Accounts | Fincra, Paystack, Flutterwave, PalmPay |
+| Payouts | Fincra (NGN, GHS, KES), Paystack (NGN, GHS, KES), Flutterwave (NGN only), PalmPay (NGN only), Quidax (NGN bank only, plus crypto) |
+| Account verification (NGN) | Fincra, Paystack, Flutterwave, PalmPay, Quidax |
+| Virtual accounts | Fincra, Paystack, Flutterwave, PalmPay |
 | Crypto deposit addresses | Quidax (USDT, USDC, BTC, ETH, SOL, XLM), Bitnob (BTC, USDT, USDC) |
 
 See [Providers](/services/provider-connections) for currencies and per-provider details.
@@ -58,7 +58,7 @@ See [Providers](/services/provider-connections) for currencies and per-provider 
 
 - API keys from your Paystack account (test keys for sandbox, live keys for production).
 - **Disable Transfer OTP** in the [Paystack Dashboard](https://dashboard.paystack.com) under **Settings → Preferences → Transfers**. Payouts don't work while it's on. See [Disable Transfer OTP](/services/provider-connections#provider-requirements).
-- For temporary Virtual Accounts, ask Paystack to enable Pay with Transfer on your business.
+- For temporary virtual accounts, ask Paystack to enable Pay with Transfer on your business.
 - Paste your Capisum webhook URL in Paystack.
 
 ### Flutterwave
@@ -74,14 +74,14 @@ Full steps: [Flutterwave](/guides/flutterwave).
 
 - Your Fincra API credentials, as listed on the Fincra connect form in the dashboard.
 - Add `209.71.85.56` to your Fincra IP allowlist before creating API keys. The dashboard shows the IP during setup.
-- For temporary Virtual Accounts, ask Fincra to enable Pay with Transfer on your business.
+- For temporary virtual accounts, ask Fincra to enable Pay with Transfer on your business.
 - Paste your Capisum webhook URL in Fincra.
 
 ### PalmPay
 
 - Your Merchant ID and App ID, an RSA key pair you generate (public key uploaded to PalmPay, private key in Capisum), and PalmPay's platform public key.
 - For live only, add `209.71.85.56` to your PalmPay live IP allowlist.
-- For Virtual Accounts, ask PalmPay to enable the products you need. For permanent accounts, set the virtual account notify URL in the PalmPay portal to your Capisum PalmPay webhook URL. Payout callbacks need no setup: Capisum sends its webhook URL on every payout.
+- For virtual accounts, ask PalmPay to enable the products you need. For permanent accounts, set the virtual account notify URL in the PalmPay portal to your Capisum PalmPay webhook URL. Payout callbacks need no setup: Capisum sends its webhook URL on every payout.
 
 Full steps: [PalmPay](/guides/palmpay).
 
@@ -89,7 +89,7 @@ Full steps: [PalmPay](/guides/palmpay).
 
 - Your Quidax API credentials, as listed on the Quidax connect form in the dashboard.
 - Paste your Capisum webhook URL in Quidax.
-- Crypto deposit addresses are issued on sub-accounts inside your Quidax account. Review the pay-in settings under **Providers → Quidax → Pay-ins**. See [Crypto addresses](/services/crypto-payments).
+- Crypto deposit addresses are issued on sub-accounts inside your Quidax account. Review the pay-in settings under **Providers → Quidax → Pay-ins**. See [Crypto payments](/services/crypto-payments).
 
 ### Bitnob
 

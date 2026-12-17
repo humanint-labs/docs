@@ -29,7 +29,7 @@
 
 **Routing and provider connections** are set up in the dashboard. Document the dashboard steps and their effect on `/v1/*` requests (the `provider` field, defaults, `NO_ROUTE_FOUND`, `PROVIDER_NOT_CONNECTED`), never the dashboard's `/api/v1/*` endpoints.
 
-User-facing name for fiat VA collection is **Virtual Accounts**; keep API paths, schemas, and `pay_in` domain terms as-is.
+User-facing name for fiat VA collection is **Virtual accounts** (sentence case; "virtual accounts" mid-sentence); keep API paths, schemas, and `pay_in` domain terms as-is. Dashboard environments are named **Staging** and **Production** (as the dashboard switcher shows); "sandbox" describes the concept only.
 
 **Do not document:** dashboard session APIs, API key CRUD, provider credential management, routing CRUD, billing, audit, team, stats, incoming webhooks, Capisum admin `/api/v1/internal/*`.
 
@@ -40,7 +40,7 @@ Postman customer folder: `../capisum-api/docs/api/postman-collection.json`.
 
 ## Tech stack
 - Mintlify, installed globally with `npm i -g mint`. There is no `package.json` and no build step.
-- `docs.json` sets the theme (`luma`), colors (primary `#D4A0FF`, dark background `#0A0A0A`) and the Geist font. It also configures the API playground: `openapi.json`, server `https://api.capisum.com`, bearer auth, and examples in bash, javascript and python.
+- `docs.json` sets the theme (`luma`), colors and the Geist font. Mintlify's `colors.light` is the primary in dark mode (`#D4A0FF`, brand violet), `colors.primary` and `colors.dark` are the light-mode primary and button color (`#8A4FD8`, a darker violet that passes `mint a11y`: 5.0:1 on white, 3.9:1 on the `#0A0A0A` dark background). Don't put a non-brand color (e.g. green) there, and re-run `mint a11y` after any color change. It also configures the API playground: `openapi.json`, server `https://api.capisum.com`, bearer auth, and examples in bash, javascript and python.
 - `style.css` holds small overrides only: a sidebar border and a hidden navbar and tab strip.
 
 ## Commands
@@ -75,8 +75,11 @@ style.css, .mintignore     # .mintignore also excludes drafts/ and *.draft.mdx
 
 - **Navigation:** pages are listed only in `docs.json`. A new page needs an entry there or it won't appear.
   - **Guides tab** groups: Get started, Services, Use cases, Configure, API essentials.
-  - **API reference tab** opens with the `api-reference` overview page; the rest is generated from `openapi.json`. Its endpoint groups are Providers, Customers, Virtual Accounts and Transactions, and each entry is an endpoint such as `GET /v1/providers`.
+  - **API reference tab** opens with the `api-reference` overview page; the rest is generated from `openapi.json`. Its endpoint groups are Providers, Reference & capabilities (`GET /v1/reference/banks`, `GET /v1/payouts/capabilities`), Customers (including `POST`/`PUT /v1/customers/{id}/kyc`), Virtual Accounts and Transactions, and each entry is an endpoint such as `GET /v1/providers`. Every public endpoint in `openapi.json` needs an entry; the old query-string `/v1/providers/balance` and `/v1/providers/status` are being removed and must not be added.
 - **Frontmatter:** every page has exactly `title`, `sidebarTitle`, `description`, `keywords` (an array) and `icon` (a Font Awesome name).
+- **Service names:** sidebar labels (`sidebarTitle`), `services.mdx` cards and table rows use the standard short nouns: Virtual accounts, Collections, Payouts, Account verification, Crypto payments, Currency conversion, Routing, Provider connections. Page `title`s may keep verb phrases ("Send money").
+- **Examples:** list responses use the real envelope `{ data, meta: { request_id, timestamp, pagination: { limit, has_more, next_cursor, prev_cursor } } }`, and errors `{ error: { code, message, type, retryable, details }, meta: { request_id, timestamp } }`. Request IDs look like `req_` + 24 hex characters. Transaction `reference` examples must match `^[a-z0-9_-]{16,50}$`. Key examples use `cps_test_` / `cps_live_`.
+- **Refunds wording:** "Refunds aren't available through Capisum yet; refund from your provider's dashboard."
 - **Components:** use the built-in Mintlify components already in use: `<Steps>`/`<Step>`, `<Card>`/`<Columns>`, `<Tabs>`/`<Tab>`, `<CodeGroup>`, `<Accordion>`/`<AccordionGroup>`, `<Frame>`, `<Note>`, `<Tip>`, `<Info>`, `<Warning>`, `<ResponseExample>`. Pages have no MDX `import`s and there is no `snippets/` folder.
 - **Drafts:** name drafts `*.draft.mdx` or put them in `drafts/`.
 

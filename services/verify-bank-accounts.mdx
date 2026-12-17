@@ -1,6 +1,6 @@
 ---
 title: "Verify bank accounts"
-sidebarTitle: "Verify bank accounts"
+sidebarTitle: "Account verification"
 description: "Look up the account holder's name for a bank account through the provider that will pay it, before you send a payout."
 keywords: ["verify bank account", "account verification", "name enquiry", "account resolution", "account name", "bank_id", "NGN", "payout"]
 icon: "user-check"
@@ -62,13 +62,14 @@ Verification uses the same provider connection as payouts, so the setup in [Send
         "account_number": "0123456789",
         "bank_code": "305",
         "bank_id": "ng.opay",
-        "currency": "NGN"
+        "currency": "NGN",
+        "request_provider_overridden": false
       },
       "meta": { "request_id": "req_5d1a9c4e", "timestamp": "2026-12-17T10:00:00.000Z" }
     }
     ```
 
-    `provider` in the response is the provider that verified the account. `bank_code` is that provider's code for the bank.
+    `provider` in the response is the provider that verified the account. `bank_code` is that provider's code for the bank. `request_provider_overridden` is `true` when you sent a `provider` but your payout default for the currency chose a different one.
   </Step>
   <Step title="Compare the name, then pay">
     Compare `account_name` with the name you expect, then create the payout with [`POST /v1/transactions/payout`](/services/send-money) using the same `bank_id`, `account_number` and `currency`.
@@ -80,8 +81,8 @@ Verification uses the same provider connection as payouts, so the setup in [Send
 | Field | Required | Description |
 | --- | --- | --- |
 | `account_number` | Yes | Account number, 6 to 20 characters. |
-| `bank_id` | Yes, unless you send `bank_code` | Capisum bank ID from [`GET /v1/reference/banks`](/api-reference). Capisum turns it into the provider's own bank code. |
-| `bank_code` | Only without `bank_id` | The provider's own bank code. Use it only when no `bank_id` exists for the bank. |
+| `bank_id` | Yes, unless you send `bank_code` | Preferred. Capisum bank ID from [`GET /v1/reference/banks`](/api-reference). Capisum turns it into the selected provider's own bank code. If you send both, `bank_id` wins. |
+| `bank_code` | Only without `bank_id` | The selected provider's own bank code, sent to it as-is. Use it only when no `bank_id` exists for the bank, and only with the code of the provider that will verify. |
 | `currency` | No | Payout currency. Defaults to `NGN`. |
 | `provider` | When no default is set | Provider slug. Ignored when a payout default is set for the currency. |
 | `amount` | No | Payout amount in minor units. Accepted for compatibility and doesn't affect which provider is used. |
@@ -95,6 +96,18 @@ Verification follows the payout default for `currency`:
 3. Otherwise the call fails with `NO_ROUTE_FOUND`.
 
 If the selected provider can't verify accounts, the call fails with `UNSUPPORTED_OPERATION`. Capisum never verifies through a different provider.
+
+### Response fields
+
+| Field | Description |
+| --- | --- |
+| `provider` | The provider that verified the account |
+| `account_name` | Account holder's name as the provider returned it |
+| `account_number` | The account number you sent |
+| `bank_code` | The verifying provider's code for the bank |
+| `bank_id` | The Capisum bank ID, when you sent one |
+| `currency` | The currency used to pick the provider |
+| `request_provider_overridden` | `true` when you sent a `provider` and a payout default for the currency chose a different one. Otherwise `false`. |
 
 ## Lifecycle
 
@@ -110,8 +123,8 @@ Errors use the standard envelope described in [Errors](/guides/errors).
 | `INVALID_ACCOUNT` | 400 | The provider couldn't find the account or returned no name | Check the account number and bank with the beneficiary. |
 | `NO_ROUTE_FOUND` | 404 | No payout default for the currency and no `provider` in the request | Set a default or send `provider`. |
 | `PROVIDER_NOT_CONNECTED` | 400 | The default or requested provider isn't connected in this environment | Connect it, use the right API key, or change the default. |
-| `UNSUPPORTED_OPERATION` | 400 | The selected provider doesn't support account verification or payouts (for example Bitnob) | Use a provider from the table above. |
-| `UNSUPPORTED_CURRENCY` | 400 | The provider doesn't verify accounts in this currency | Verify in NGN, or use another provider. |
+| `UNSUPPORTED_OPERATION` | 400 | The selected provider doesn't support account verification or payouts (for example Bitnob) | With a payout default for the currency, change the default to a provider from the table above (the default beats the request `provider`). Without one, send such a `provider`. |
+| `UNSUPPORTED_CURRENCY` | 400 | The provider doesn't verify accounts in this currency | Verify in NGN, or route the currency to a provider that verifies it. |
 | `PROVIDER_TIMEOUT` | 502 | The provider didn't answer in time | Retry later. |
 | `PROVIDER_ERROR` | 400 or 502 | The provider rejected the lookup | Check `retryable`. |
 | `RATE_LIMIT_EXCEEDED` | 429 | Too many requests | Back off and retry. |

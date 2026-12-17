@@ -60,14 +60,19 @@ curl -X POST "$CAPISUM_BASE_URL/v1/transactions/payout" \
   "error": {
     "code": "VALIDATION_ERROR",
     "message": "X-Idempotency-Key header is required for this operation",
+    "type": "validation_error",
     "retryable": false,
-    "request_id": "req_01h2example"
+    "details": {}
+  },
+  "meta": {
+    "request_id": "req_5b7d9f1a3c5e7b9d1f3a5c7e",
+    "timestamp": "2026-12-17T09:30:00.000Z"
   }
 }
 ```
 
 ## Scope
 
-Idempotency keys are scoped to your **organization**. Two organizations can use the same key string without conflict.
+Idempotency keys are scoped to your **workspace and environment**: the same key string can be used by two workspaces, or in staging and production, without conflict. A transaction `reference` is unique in the same way.
 
-Wallet pay-in creation (`POST /v1/transactions/pay-in/merchant-wallet`) also requires `X-Idempotency-Key`. Customer and pay-in destination creates (Virtual Accounts and crypto addresses) are idempotent via Capisum customer `reference` and destination reuse rules — see [Virtual Accounts](/services/virtual-accounts).
+Wallet pay-in creation (`POST /v1/transactions/pay-in/merchant-wallet`) also requires `X-Idempotency-Key`. Customer and pay-in destination creates (virtual accounts and crypto addresses) are idempotent via Capisum customer `reference` and destination reuse rules — see [Virtual accounts](/services/virtual-accounts).

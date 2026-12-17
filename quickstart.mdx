@@ -10,20 +10,20 @@ This guide uses the API at `/v1/*`. Dashboard setup (connecting a provider, crea
 
 ## 1. Connect your own provider account
 
-Capisum works through payment provider accounts you own. Before you can send a payout, you need an account with at least one supported provider (Paystack, Flutterwave, Fincra, PalmPay, Quidax or Bitnob), in your business's name.
+Capisum works through payment provider accounts you own. Before you can send a payout, you need an account in your business's name with at least one provider that sends payouts through Capisum: Paystack, Flutterwave, Fincra, PalmPay or Quidax. (Bitnob issues crypto deposit addresses only.)
 
 - If you don't have one yet, read [Getting your provider accounts](/guides/provider-onboarding). It lists what Capisum needs from each provider, and how to ask us for help with onboarding.
-- Connect the provider's **sandbox or test** credentials in the [dashboard](https://app.capisum.com/providers) with the environment set to **Sandbox**. The [Sandbox](/guides/sandbox) guide walks through this.
-- Create a **staging** API key (`cps_...`) in [API keys](https://app.capisum.com/api-keys).
+- Connect the provider's **sandbox or test** credentials in the [dashboard](https://app.capisum.com/providers) with the environment set to **Staging**. The [Sandbox](/guides/sandbox) guide walks through this.
+- Create a **staging** API key in [API keys](https://app.capisum.com/api-keys). Staging keys start with `cps_test_`, and production keys start with `cps_live_`.
 
 <Warning>
-  Public API keys use the `cps_` prefix and Bearer auth. Do not use dashboard JWT tokens or `/api/v1/*` routes from your backend integration.
+  API keys start with `cps_test_` or `cps_live_` and use Bearer auth. Do not use dashboard JWT tokens or `/api/v1/*` routes from your backend integration.
 </Warning>
 
 ## 2. Store your API key
 
 ```bash
-export CAPISUM_API_KEY="cps_your_key_here"
+export CAPISUM_API_KEY="cps_test_..."
 export CAPISUM_BASE_URL="https://api.capisum.com"
 ```
 
@@ -36,33 +36,52 @@ curl -s "$CAPISUM_BASE_URL/v1/reference/banks?currency=NGN" \
 
 Pick a `bank_id` from the response (for example `ng.opay` for OPay).
 
-## 4. List available providers
+## 4. List providers
 
 ```bash
 curl -s "$CAPISUM_BASE_URL/v1/providers" \
   -H "Authorization: Bearer $CAPISUM_API_KEY"
 ```
 
-<ResponseExample>
+The response lists every provider you can connect. `connected` is `true` for the providers connected in your API key's environment. This example is shortened to one provider:
 
 ```json
 {
   "data": [
-    { "slug": "fincra", "name": "Fincra", "configurable": true },
-    { "slug": "paystack", "name": "Paystack", "configurable": true },
-    { "slug": "flutterwave", "name": "Flutterwave", "configurable": true },
-    { "slug": "palmpay", "name": "PalmPay", "configurable": true },
-    { "slug": "quidax", "name": "Quidax", "configurable": true },
-    { "slug": "bitnob", "name": "Bitnob", "configurable": true }
-  ]
+    {
+      "id": "provider_paystack",
+      "slug": "paystack",
+      "name": "Paystack",
+      "status": "available",
+      "configurable": true,
+      "capabilities": {
+        "payin": true,
+        "payout": true,
+        "balance": true,
+        "account_resolution": true,
+        "onramp": false,
+        "offramp": false,
+        "conversion": false
+      },
+      "supported_currencies": ["NGN", "GHS"],
+      "supported_destinations": ["bank_account"],
+      "connected": true
+    }
+  ],
+  "meta": {
+    "request_id": "req_7f3c9a1e2b4d6f8a0c1e3b5d",
+    "timestamp": "2026-12-17T09:30:00.000Z",
+    "pagination": {
+      "limit": 20,
+      "has_more": false,
+      "next_cursor": null,
+      "prev_cursor": "provider_fincra"
+    }
+  }
 }
 ```
 
-</ResponseExample>
-
-<Note>
-  This returns the provider **catalog**, not your connected providers. Use `GET /v1/providers/fincra/status` or the dashboard to check connection health.
-</Note>
+Send a `provider` whose `connected` is `true`. See [Provider connections](/services/provider-connections#list-providers) for every field.
 
 ## 5. Create a payout
 
@@ -84,6 +103,7 @@ curl -s -X POST "$CAPISUM_BASE_URL/v1/transactions/payout" \
     "amount": "500000",
     "currency": "NGN",
     "provider": "paystack",
+    "reference": "payout_2026_12_17_0001",
     "destination": {
       "type": "bank_account",
       "rail": "bank_transfer",
@@ -99,8 +119,8 @@ For other currencies and destination types, see [Payout integration](/services/s
 ## 6. Check status
 
 ```bash
-# By reference
-curl -s "$CAPISUM_BASE_URL/v1/transactions/ref/txn_abc123" \
+# By the reference you sent (or the one Capisum generated)
+curl -s "$CAPISUM_BASE_URL/v1/transactions/ref/payout_2026_12_17_0001" \
   -H "Authorization: Bearer $CAPISUM_API_KEY"
 
 # Poll provider

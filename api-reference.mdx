@@ -6,7 +6,7 @@ keywords: ["api reference", "endpoints", "base url", "authentication", "bearer",
 icon: "square-terminal"
 ---
 
-The Capisum API lets you send payouts, verify accounts, and create Virtual Accounts and crypto deposit addresses through one interface across the providers you connect. Every endpoint lives under `/v1`.
+The Capisum API lets you send payouts, verify accounts, and create virtual accounts and crypto deposit addresses through one interface across the providers you connect. Every endpoint lives under `/v1`.
 
 ## Base URL
 
@@ -16,18 +16,18 @@ https://api.capisum.com
 
 ## Authentication
 
-Send your organization API key as a bearer token on every request. API keys start with `cps_`, and you create them in the [dashboard](https://app.capisum.com). The key's environment (staging or production) decides which provider credentials Capisum uses.
+Send your organization API key as a bearer token on every request. API keys start with `cps_test_` (staging) or `cps_live_` (production), and you create them in the [dashboard](https://app.capisum.com). The key's environment (staging or production) decides which provider credentials Capisum uses.
 
 ```bash
 curl https://api.capisum.com/v1/providers \
-  -H "Authorization: Bearer cps_..."
+  -H "Authorization: Bearer cps_test_..."
 ```
 
 See [Authentication](/authentication) for key handling and environments.
 
 ## Response shape
 
-Successful responses wrap the resource in `data`, alongside a `meta` object that carries the `request_id`. Errors return an `error` object instead. See [Errors](/guides/errors) for codes and retry guidance, [Pagination](/guides/pagination) for list endpoints, and [Idempotency](/guides/idempotency) for the `X-Idempotency-Key` header that payment-creating requests require.
+Successful responses wrap the resource in `data`, alongside a `meta` object that carries the `request_id` and `timestamp` (and `pagination` on list endpoints). Errors return an `error` object instead. See [Errors](/guides/errors) for codes and retry guidance, [Pagination](/guides/pagination) for list endpoints, and [Idempotency](/guides/idempotency) for the `X-Idempotency-Key` header that payment-creating requests require.
 
 ## Endpoints
 
@@ -35,10 +35,10 @@ Successful responses wrap the resource in `data`, alongside a `meta` object that
 |---|---|
 | Providers | `GET /v1/capabilities`, `GET /v1/providers`, `GET /v1/providers/{slug}/status`, `GET /v1/providers/{slug}/balance`, `GET /v1/providers/{slug}/balances`, `POST /v1/verify/account` |
 | Reference & capabilities | `GET /v1/reference/banks`, `GET /v1/payouts/capabilities` |
-| Customers | `POST /v1/customers`, `GET /v1/customers`, `GET /v1/customers/{id}`, `POST /v1/customers/{id}/kyc` |
-| Virtual Accounts and crypto addresses | `POST /v1/pay-in-destinations`, `GET /v1/pay-in-destinations`, `GET /v1/pay-in-destinations/{id}` |
-| Transactions | `POST /v1/transactions/payout`, `POST /v1/transactions/pay-in/merchant-wallet`, `GET /v1/transactions`, `GET /v1/transactions/ref/{reference}`, `GET /v1/transactions/{id}`, `POST /v1/transactions/{id}/verify`, `POST /v1/transactions/{id}/retry` |
+| Customers | `POST /v1/customers`, `GET /v1/customers`, `GET /v1/customers/{id}`, `POST /v1/customers/{id}/kyc`, `PUT /v1/customers/{id}/kyc` |
+| Virtual accounts and crypto addresses | `POST /v1/pay-in-destinations`, `GET /v1/pay-in-destinations`, `GET /v1/pay-in-destinations/{id}` |
+| Transactions | `POST /v1/transactions/payout`, `POST /v1/transactions/pay-in/merchant-wallet`, `GET /v1/transactions`, `GET /v1/transactions/ref/{reference}`, `GET /v1/transactions/{id}`, `POST /v1/transactions/{id}/verify`, `POST /v1/transactions/{id}/retry`, `POST /v1/transactions/{id}/cancel` |
 
-Refunds are not offered. Issue refunds from your provider's own dashboard.
+Refunds aren't available through Capisum yet; refund from your provider's dashboard.
 
 Open an endpoint in the sidebar for its parameters, request and response schemas, and a playground you can call with your key.

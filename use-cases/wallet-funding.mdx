@@ -1,7 +1,7 @@
 ---
 title: "Let users fund their wallet by bank transfer"
 sidebarTitle: "Wallet funding"
-description: "Give every user of your transfer or wallet app a permanent NGN Virtual Account at signup, and credit their balance exactly once when a top-up settles."
+description: "Give every user of your transfer or wallet app a permanent NGN virtual account at signup, and credit their balance exactly once when a top-up settles."
 keywords: ["wallet funding", "top up", "add money", "virtual account", "permanent account", "pay-in destination", "transaction.settled", "BVN", "NGN", "Fincra", "Flutterwave", "Paystack", "PalmPay"]
 icon: "wallet"
 ---
@@ -32,7 +32,7 @@ icon: "wallet"
 flowchart TB
   subgraph row1 [" "]
     direction LR
-    A["User signs up"] --> B["Create customer"] --> C["Issue Virtual Account"]
+    A["User signs up"] --> B["Create customer"] --> C["Issue virtual account"]
   end
   subgraph row2 [" "]
     direction LR
@@ -44,10 +44,10 @@ flowchart TB
 ```
 
 1. When a user signs up, you create a Capisum customer for them.
-2. You issue a permanent Virtual Account on your connected provider.
+2. You issue a permanent virtual account on your connected provider.
 3. Your app shows the account number on the "Add money" screen.
 4. The user transfers any amount from any Nigerian bank.
-5. Capisum confirms the deposit with the provider and sends you `transaction.settled`.
+5. Capisum confirms the deposit with the provider where the provider supports a status check (otherwise it relies on the provider's signed webhook) and sends you `transaction.settled`.
 6. You credit the wallet once, keyed on the transaction ID.
 
 <Info>
@@ -57,7 +57,7 @@ flowchart TB
 ## Before you start
 
 - **A connected provider.** Connect Fincra, Flutterwave, Paystack or PalmPay in the same environment as your key, and point its webhook at the Capisum URL the dashboard shows. See [Provider onboarding](/guides/provider-onboarding).
-- **An NGN Virtual Account default** in the dashboard. It always wins over the request `provider`; without either, requests fail with `NO_ROUTE_FOUND`. See [Routing](/services/routing).
+- **An NGN virtual account default** in the dashboard. It always wins over the request `provider`; without either, requests fail with `NO_ROUTE_FOUND`. See [Routing](/services/routing).
 - **The identity data below**, collected in your own signup or KYC. Capisum uses `bvn`, `nin` and `cac_number` once and never stores or returns them.
 - **A ledger with a unique constraint** on the Capisum transaction ID, and your webhook endpoint configured. See [Webhooks](/guides/webhooks).
 
@@ -178,7 +178,7 @@ PalmPay business customers also need `cac_number`. Identity numbers go in the de
     Every top-up is its own `pay_in` transaction carrying `customer_id` and `pay_in_destination_id`. Credit `data.amount` (kobo) in one database transaction that also records `transaction_id`. The handler is in [Handle webhooks](#handle-webhooks).
   </Step>
   <Step title="Reconcile missed top-ups">
-    Webhooks can be delayed. A periodic job lists recent settled deposits and runs the same idempotent credit function. The list has no `customer_id` filter, so match `customer_id` in your code. Page with `starting_after` (see [Pagination](/guides/pagination)).
+    Webhooks can be delayed. A periodic job lists recent settled deposits and runs the same idempotent credit function. The list has no `customer_id` filter, so match `customer_id` in your code. Page with `starting_after` while `meta.pagination.has_more` is `true` (see [Pagination](/guides/pagination)).
 
     <CodeGroup>
     ```bash cURL
@@ -187,12 +187,17 @@ PalmPay business customers also need `cac_number`. Identity numbers go in the de
     ```
 
     ```javascript Node.js
-    const params = new URLSearchParams({ type: "pay_in", status: "settled", created_after: "2026-12-17T00:00:00Z", limit: "100" });
-    const res = await fetch(`https://api.capisum.com/v1/transactions?${params}`, {
-      headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` },
-    });
-    const { data, hasMore, nextCursor } = await res.json();
-    for (const tx of data) await creditWallet(tx);
+    let cursor = null;
+    do {
+      const params = new URLSearchParams({ type: "pay_in", status: "settled", created_after: "2026-12-17T00:00:00Z", limit: "100" });
+      if (cursor) params.set("starting_after", cursor);
+      const res = await fetch(`https://api.capisum.com/v1/transactions?${params}`, {
+        headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` },
+      });
+      const { data, meta } = await res.json();
+      for (const tx of data) await creditWallet(tx);
+      cursor = meta.pagination.has_more ? meta.pagination.next_cursor : null;
+    } while (cursor);
     ```
     </CodeGroup>
 
@@ -276,7 +281,7 @@ The signature is HMAC-SHA256 over `{X-Capisum-Timestamp}.{raw body}`, hex-encode
 ## Go live
 
 <Card title="Go-live checklist" icon="rocket">
-  - Connect your live provider under **Live** and set the live NGN Virtual Account default.
+  - Connect your live provider under **Production** and set the live NGN virtual account default.
   - Point the provider's live webhook at Capisum and finish its setup, such as the IP allowlist `209.71.85.56` for Fincra and Flutterwave.
   - Configure your live webhook endpoint and store its signing secret.
   - Switch to a `cps_live_…` key and create customers and accounts again: sandbox ones don't exist in live.

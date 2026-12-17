@@ -1,7 +1,7 @@
 ---
 title: "Authentication"
 sidebarTitle: "Authentication"
-description: "Authenticate API requests with organization API keys (Bearer cps_...)."
+description: "Authenticate API requests with organization API keys (cps_test_ for staging, cps_live_ for production)."
 keywords: ["authentication", "API key", "Bearer token", "cps_", "staging", "production"]
 icon: "key"
 ---
@@ -11,21 +11,21 @@ The API (`/v1/*`) uses organization API keys. Create keys in the [dashboard](htt
 ## API key format
 
 ```
-cps_8Kx9mN2pQ7rT4vW1yZ3aB5cD6eF0gH
+cps_test_8Kx9mN2pQ7rT4vW1yZ3aB5cD6eF0gHiJ2kL4mN6oP8q
 ```
 
-Keys use the `cps_` prefix. The full key is shown once at creation.
+Staging keys start with `cps_test_`, and production keys start with `cps_live_`. The full key is shown once at creation.
 
 ## Authorization header
 
 ```bash
 curl "$CAPISUM_BASE_URL/v1/transactions" \
-  -H "Authorization: Bearer cps_your_key_here"
+  -H "Authorization: Bearer cps_test_..."
 ```
 
 | Header | Required | Description |
 | --- | --- | --- |
-| `Authorization` | Yes | `Bearer cps_...` |
+| `Authorization` | Yes | `Bearer cps_test_...` or `Bearer cps_live_...` |
 | `Content-Type` | For JSON bodies | `application/json` |
 | `X-Idempotency-Key` | For payout creation | See [Idempotency](/guides/idempotency) |
 
@@ -67,8 +67,13 @@ You can restrict API access to IP addresses you trust. In the dashboard, open **
   "error": {
     "code": "UNAUTHORIZED",
     "message": "Invalid API key",
+    "type": "authentication_error",
     "retryable": false,
-    "request_id": "req_01h2example"
+    "details": {}
+  },
+  "meta": {
+    "request_id": "req_8c1d3e5f7a9b0c2d4e6f8a1b",
+    "timestamp": "2026-12-17T09:30:00.000Z"
   }
 }
 ```

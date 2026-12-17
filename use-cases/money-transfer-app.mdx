@@ -22,7 +22,7 @@ icon: "globe"
     Their own account number to top up, a confirmed recipient name, and status updates until the money lands.
   </Card>
   <Card title="What you'll use" icon="plug">
-    Virtual Accounts, crypto deposit addresses, account verification and payouts on Fincra, Paystack, Flutterwave, PalmPay, Quidax or Bitnob.
+    Virtual accounts, crypto deposit addresses, account verification and payouts on Fincra, Paystack, Flutterwave, PalmPay, Quidax or Bitnob.
   </Card>
 </Columns>
 
@@ -47,7 +47,7 @@ flowchart TB
   style row2 fill:none,stroke:none
 ```
 
-1. The sender tops up by bank transfer into their own Virtual Account, or by sending USDT to their deposit address.
+1. The sender tops up by bank transfer into their own virtual account, or by sending USDT to their deposit address.
 2. You credit their in-app balance when you receive `transaction.settled`.
 3. The sender adds a recipient, and you confirm the account holder's name.
 4. You send the payout to the recipient's bank account or mobile money wallet.
@@ -57,7 +57,7 @@ flowchart TB
 ## Before you start
 
 - **Connect your providers** in the dashboard, in the same environment as your API key. The provider approves your business, runs KYC and holds the funds. See [Provider onboarding](/guides/provider-onboarding).
-- **Set your defaults** per Virtual Account currency, crypto asset and payout currency, or send `provider` on each request. A default always wins. See [Configure routing](/services/routing).
+- **Set your defaults** per virtual account currency, crypto asset and payout currency, or send `provider` on each request. A default always wins. See [Configure routing](/services/routing).
 - **Fund your payout balances** in NGN, GHS and KES at the providers that pay out. Capisum never holds money.
 - **Register your webhook endpoint** in the dashboard and keep its signing secret on your server. See [Webhooks](/guides/webhooks).
 
@@ -76,7 +76,7 @@ Read the live list from [`GET /v1/payouts/capabilities`](/api-reference) rather 
 
 <Steps>
   <Step title="Let the sender top up">
-    Give each sender a permanent NGN Virtual Account, or a USDT deposit address for stablecoin top-ups. Both need a Capisum customer first. The full flows are in [Fund wallets by bank transfer](/use-cases/wallet-funding) and [Accept stablecoin top-ups](/use-cases/crypto-funding).
+    Give each sender a permanent NGN virtual account, or a USDT deposit address for stablecoin top-ups. Both need a Capisum customer first. The full flows are in [Fund wallets by bank transfer](/use-cases/wallet-funding) and [Accept stablecoin top-ups](/use-cases/crypto-funding).
 
     <CodeGroup>
     ```bash cURL
@@ -142,10 +142,15 @@ Read the live list from [`GET /v1/payouts/capabilities`](/api-reference) rather 
     ```
 
     ```javascript Node.js
-    const url = new URL("https://api.capisum.com/v1/transactions");
-    url.search = new URLSearchParams({ type: "pay_in", status: "settled", created_after: since });
-    const { data } = await (await fetch(url, { headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` } })).json();
-    for (const tx of data) await creditBalance(tx); // no-op if tx.id is already credited
+    let cursor = null;
+    do {
+      const url = new URL("https://api.capisum.com/v1/transactions");
+      url.search = new URLSearchParams({ type: "pay_in", status: "settled", created_after: since, limit: "100" });
+      if (cursor) url.searchParams.set("starting_after", cursor);
+      const { data, meta } = await (await fetch(url, { headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` } })).json();
+      for (const tx of data) await creditBalance(tx); // no-op if tx.id is already credited
+      cursor = meta.pagination.has_more ? meta.pagination.next_cursor : null;
+    } while (cursor);
     ```
     </CodeGroup>
 
@@ -163,8 +168,16 @@ Read the live list from [`GET /v1/payouts/capabilities`](/api-reference) rather 
             "pay_in_destination_id": "pid_8b7e6d5c4b3a2f1e0d9c8b"
           }
         ],
-        "hasMore": false,
-        "nextCursor": null
+        "meta": {
+          "request_id": "req_3f9a1c2b7d4e8f0a1b2c3d4e",
+          "timestamp": "2026-12-17T08:00:00.000Z",
+          "pagination": {
+            "limit": 20,
+            "has_more": false,
+            "next_cursor": null,
+            "prev_cursor": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01"
+          }
+        }
       }
       ```
     </Accordion>
@@ -203,7 +216,8 @@ Read the live list from [`GET /v1/payouts/capabilities`](/api-reference) rather 
           "account_name": "NGOZI EZE",
           "account_number": "0123456789",
           "bank_id": "ng.gtbank",
-          "currency": "NGN"
+          "currency": "NGN",
+          "request_provider_overridden": false
         }
       }
       ```
@@ -332,7 +346,7 @@ Capisum signs each delivery and retries failures with the same `X-Capisum-Delive
     You don't know if Capisum created it. Send the same request with the same `X-Idempotency-Key`: Capisum returns the payout it already created. Never retry with a new key.
   </Accordion>
   <Accordion title="Your NGN balance at the provider runs low">
-    The provider rejects the payout and it moves to `manual_review` with `failure.code` `PROVIDER_FAILED`. Top up, then retry it. Check balances first with `GET /v1/providers/{slug}/balance`.
+    The provider refuses the payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up, confirm with the provider that it didn't pay, then retry it. Check balances first with `GET /v1/providers/{slug}/balance`.
   </Accordion>
   <Accordion title="The payout needs review">
     You receive `payout.review_required`. Keep the transfer "sending", fix the cause, check with the provider, then call `POST /v1/transactions/{id}/retry`. See [Send transfers and withdrawals](/use-cases/transfers-and-withdrawals).

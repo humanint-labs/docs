@@ -142,7 +142,8 @@ This page covers Nigerian bank accounts. Test any GHS or KES lookup in sandbox b
         "account_number": "0123456789",
         "bank_code": "058",
         "bank_id": "ng.gtbank",
-        "currency": "NGN"
+        "currency": "NGN",
+        "request_provider_overridden": false
       },
       "meta": { "request_id": "req_5d1a9c4e", "timestamp": "2026-12-17T09:00:05.000Z" }
     }
@@ -241,8 +242,8 @@ Verification sends no webhooks: the name comes back in the response, so show a l
 | Event | When | What to do |
 | --- | --- | --- |
 | `payout.completed` | The provider paid the recipient | Mark the transfer delivered |
-| `payout.failed` | The provider rejected the payout | Tell the sender; release their funds |
-| `payout.review_required` | The outcome needs checking | Verify the payout; don't resend |
+| `payout.failed` | The payout ended without paying, for example the provider refused it before it was sent | Tell the sender; release their funds |
+| `payout.review_required` | The outcome needs checking, including a refusal after the payout was sent (`failure.code` says why) | Verify the payout; don't resend |
 
 ## What can go wrong
 
@@ -271,7 +272,7 @@ Verification sends no webhooks: the name comes back in the response, so show a l
 ## Go live
 
 <Card title="Go-live checklist" icon="rocket">
-  - Connect your payout provider under **Live** and finish its setup, including the IP allowlist.
+  - Connect your payout provider under **Production** and finish its setup, including the IP allowlist.
   - Set the live NGN payout default.
   - Verify a real account you control with your `cps_live_…` key and check the name.
   - Rate-limit the verification step per sender in your app.

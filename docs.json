@@ -13,9 +13,9 @@
     "dark": "/favicon-dark.svg"
   },
   "colors": {
-    "primary": "#D4A0FF",
-    "light": "#FAFAFA",
-    "dark": "#15803D"
+    "primary": "#8A4FD8",
+    "light": "#D4A0FF",
+    "dark": "#8A4FD8"
   },
   "seo": {
     "indexing": "navigable",
@@ -151,11 +151,20 @@
             ]
           },
           {
+            "group": "Reference & capabilities",
+            "pages": [
+              "GET /v1/reference/banks",
+              "GET /v1/payouts/capabilities"
+            ]
+          },
+          {
             "group": "Customers",
             "pages": [
               "POST /v1/customers",
               "GET /v1/customers",
-              "GET /v1/customers/{id}"
+              "GET /v1/customers/{id}",
+              "POST /v1/customers/{id}/kyc",
+              "PUT /v1/customers/{id}/kyc"
             ]
           },
           {
@@ -175,7 +184,8 @@
               "GET /v1/transactions/ref/{reference}",
               "GET /v1/transactions/{id}",
               "POST /v1/transactions/{id}/verify",
-              "POST /v1/transactions/{id}/retry"
+              "POST /v1/transactions/{id}/retry",
+              "POST /v1/transactions/{id}/cancel"
             ]
           }
         ]
@@ -205,8 +215,8 @@
             "href": "https://capisum.com"
           },
           {
-            "label": "Products",
-            "href": "https://capisum.com/products"
+            "label": "Services",
+            "href": "https://capisum.com/services"
           },
           {
             "label": "Contact",

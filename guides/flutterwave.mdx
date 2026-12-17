@@ -17,7 +17,7 @@ Connect Flutterwave in the [dashboard](https://app.capisum.com/providers) with y
 | Operation | Status | Capisum API |
 | --- | --- | --- |
 | Payouts to Nigerian bank accounts | Available | [Payouts](/services/send-money) |
-| Virtual Accounts, permanent and temporary | Available | [Pay-ins](/services/virtual-accounts) |
+| Virtual accounts, permanent and temporary | Available | [Pay-ins](/services/virtual-accounts) |
 | Account verification | Available | [Account verification](/services/verify-bank-accounts) |
 | Balance lookup | Available | [Providers](/services/provider-connections) |
 
@@ -67,9 +67,9 @@ In Flutterwave **Settings → Webhooks**:
 
 Each Flutterwave connection has its own URL. Do not reuse another organization's URL. Capisum confirms every payment with Flutterwave before it settles, so a webhook alone never settles money.
 
-## Virtual Accounts
+## Virtual accounts
 
-Flutterwave issues two kinds of NGN Virtual Accounts through [`POST /v1/pay-in-destinations`](/api-reference):
+Flutterwave issues two kinds of NGN virtual accounts through [`POST /v1/pay-in-destinations`](/api-reference):
 
 - **Permanent:** reusable for any amount. Send the customer's BVN in `metadata.bvn` (or NIN in `metadata.nin`), 11 digits.
 - **Temporary:** for one payment. Send `amount` (minor units) and optionally `expires_in` (seconds, default 3600). No BVN needed. The response includes `details.amount` and `details.expires_at`.

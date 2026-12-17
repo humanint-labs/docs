@@ -46,7 +46,7 @@ flowchart TB
 1. You create a Capisum customer for the user, with an email.
 2. You issue a deposit address for the asset and network on your Quidax or Bitnob account.
 3. The user sends stablecoins to that address from their wallet or exchange.
-4. The provider reports the deposit to Capisum, which confirms it with the provider.
+4. The provider reports the deposit to Capisum, which confirms it with the provider where a status check is supported (otherwise it relies on the provider's signed webhook).
 5. Capisum sends you `transaction.settled` and you credit the user once.
 
 <Note>

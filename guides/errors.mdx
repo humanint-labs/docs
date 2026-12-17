@@ -20,7 +20,7 @@ Capisum returns structured JSON errors with a consistent shape. Successful respo
     "details": {}
   },
   "meta": {
-    "request_id": "req_01h2example",
+    "request_id": "req_6e8a0c2e4b6d8f0a2c4e6b8d",
     "timestamp": "2026-12-17T10:15:00.000Z"
   }
 }
@@ -46,9 +46,9 @@ Response headers may also include:
 | --- | --- |
 | 400 | `VALIDATION_ERROR`, `INVALID_REQUEST`, `PAYOUT_RAIL_REQUIRED`, `PROVIDER_NOT_CONNECTED`, `PROVIDER_ERROR` (when the provider rejected the request) |
 | 401 | `UNAUTHORIZED` |
-| 403 | `FORBIDDEN` |
+| 403 | `FORBIDDEN`, `PLAN_LIMIT_EXCEEDED` |
 | 404 | `NOT_FOUND`, `TRANSACTION_NOT_FOUND`, `NO_ROUTE_FOUND` |
-| 409 | `CONFLICT`, `ALREADY_EXISTS` |
+| 409 | `CONFLICT`, `ALREADY_EXISTS`, `INVALID_STATUS_TRANSITION` |
 | 429 | `RATE_LIMIT_EXCEEDED` |
 | 502 | `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `PROVIDER_ERROR` (when the provider returned a server error) |
 | 503 | `SERVICE_UNAVAILABLE` |
@@ -62,14 +62,16 @@ Response headers may also include:
 | `UNAUTHORIZED` | Missing or invalid API key | No — fix credentials |
 | `VALIDATION_ERROR` | Invalid request body or query | No — fix the payload |
 | `PAYOUT_RAIL_REQUIRED` | Multiple payout rails match and `destination.rail` was omitted | No — pick a rail from `GET /v1/payouts/capabilities` (or set `type` so only one rail remains) |
-| `INVALID_STATUS_TRANSITION` | Retry requested while payout is still in flight | No — poll or verify first |
+| `INVALID_STATUS_TRANSITION` | Retry requested while payout is still in flight, or the payout's status changed during the retry | No — fetch the payout, then poll or verify first |
 | `TRANSACTION_NOT_FOUND` | Unknown transaction ID or reference | No |
 | `PROVIDER_NOT_CONNECTED` | The selected provider (your dashboard default or the request `provider`) isn't connected for this environment | No — connect it in the dashboard or change the default |
 | `NO_ROUTE_FOUND` | No dashboard default for this payment type and currency, and no `provider` in the request | No — set a default in the dashboard or pass `provider` ([how Capisum picks the provider](/services/routing)) |
 | `PROVIDER_TIMEOUT` | Upstream provider timed out | Yes — retry verify or use idempotency |
+| `PROVIDER_UNAVAILABLE` | The connection to the provider failed (reset, closed or DNS failure) before it answered. On a payout this leaves it `uncertain`, never `failed`. | Yes — verify the payout; never create a new one |
 | `PROVIDER_ERROR` | Provider rejected the request | Depends on `retryable` field |
 | `PROVIDER_IP_NOT_WHITELISTED` | Provider blocked Capisum egress IP | No — whitelist Capisum static outbound IPs (see [Flutterwave](/guides/flutterwave) or [PalmPay](/guides/palmpay)) |
 | `RATE_LIMIT_EXCEEDED` | Too many requests | Yes — backoff and retry |
+| `PLAN_LIMIT_EXCEEDED` | The request needs a feature or limit your plan doesn't include. Plans aren't enforced today, so you shouldn't see this code. | No — contact [support](mailto:support@capisum.com) |
 | `NOT_IMPLEMENTED` | The operation isn't available | No |
 
 ## Validation errors
@@ -91,7 +93,7 @@ Zod validation failures return `VALIDATION_ERROR` with a `details` object:
       "formErrors": []
     }
   },
-  "meta": { "request_id": "req_01h2example", "timestamp": "2026-12-17T10:15:00.000Z" }
+  "meta": { "request_id": "req_6e8a0c2e4b6d8f0a2c4e6b8d", "timestamp": "2026-12-17T10:15:00.000Z" }
 }
 ```
 

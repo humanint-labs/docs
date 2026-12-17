@@ -2,7 +2,7 @@
 title: "Take payments in an online store"
 sidebarTitle: "Online store"
 description: "Give every order its own bank transfer account or crypto address at checkout, mark it paid on transaction.settled, and ship only paid orders."
-keywords: ["online store", "e-commerce", "checkout", "order payment", "pay by transfer", "temporary virtual account", "crypto checkout", "transaction.settled", "order status", "Capisum Checkout", "card payments"]
+keywords: ["online store", "e-commerce", "checkout", "order payment", "pay by transfer", "temporary virtual account", "crypto checkout", "transaction.settled", "order status"]
 icon: "cart-shopping"
 ---
 
@@ -22,7 +22,7 @@ icon: "cart-shopping"
     An account number for the exact order total with a countdown, or a crypto address.
   </Card>
   <Card title="What you'll use" icon="plug">
-    Customers, temporary Virtual Accounts, merchant-wallet pay-ins and `transaction.settled`.
+    Customers, temporary virtual accounts, merchant-wallet pay-ins and `transaction.settled`.
   </Card>
 </Columns>
 
@@ -46,7 +46,7 @@ flowchart TB
 1. The shopper places an order and picks bank transfer or crypto.
 2. Your store asks Capisum for a temporary account (or a crypto address) for that order.
 3. The shopper pays into it before the countdown ends.
-4. Your provider receives the money and Capisum confirms it with the provider.
+4. Your provider receives the money and notifies Capisum, which confirms it with the provider where a status check is supported (otherwise it relies on the provider's signed webhook).
 5. Capisum sends your store `transaction.settled`.
 6. Your store marks the order paid and starts fulfilment.
 
@@ -62,7 +62,7 @@ The money lands in **your** provider account. Capisum issues the details and tel
     Paste the Capisum webhook URL into each provider's portal, and save your store's own endpoint and signing secret in the dashboard. See [Webhooks](/guides/webhooks).
   </Step>
   <Step title="Pick a provider per method">
-    Set a dashboard default for NGN Virtual Accounts and each crypto asset, or send `provider` on every request. A default always wins. See [Routing](/services/routing).
+    Set a dashboard default for NGN virtual accounts and each crypto asset, or send `provider` on every request. A default always wins. See [Routing](/services/routing).
   </Step>
 </Steps>
 
@@ -291,7 +291,7 @@ Keep your own order state and drive it from Capisum:
   </Step>
 </Steps>
 
-**Refunds:** Capisum has no refund endpoint yet, so refund shoppers from your provider's dashboard.
+**Refunds:** Refunds aren't available through Capisum yet; refund from your provider's dashboard.
 
 ## Handle webhooks
 
@@ -353,10 +353,10 @@ Return `2xx` quickly and fulfil in a background job. Failed deliveries are retri
     Set `paid` and return the excess from your provider's dashboard.
   </Accordion>
   <Accordion title="The shopper pays after the countdown">
-    If the provider still accepted the transfer, `transaction.settled` arrives for an `expired` order. Reopen it if stock allows, or refund it. Never drop a settled payment.
+    If the provider still accepted the transfer, `transaction.settled` arrives for an `expired` order. Reopen it if stock allows, or refund it from your provider's dashboard (refunds aren't available through Capisum yet). Never drop a settled payment.
   </Accordion>
   <Accordion title="The shopper pays twice">
-    Two settled transactions share one `pay_in_destination_id`. Apply the first and refund the second.
+    Two settled transactions share one `pay_in_destination_id`. Apply the first and refund the second from your provider's dashboard (refunds aren't available through Capisum yet).
   </Accordion>
   <Accordion title="The same webhook arrives twice">
     Retries resend the same event. Dedupe on `transaction_id` plus `event` so an order is never paid twice.

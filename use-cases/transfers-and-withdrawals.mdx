@@ -66,7 +66,7 @@ flowchart TB
 | Quidax | NGN, crypto | NGN from your Quidax NGN wallet |
 
 <Note>
-  **Coming soon:** Bitnob payouts and currency conversion. Today each payout is paid in the `currency` you send, from your balance in that currency. There is no refund endpoint: refund in the provider's dashboard or with a payout.
+  **Coming soon:** Bitnob payouts and currency conversion. Today each payout is paid in the `currency` you send, from your balance in that currency. Refunds aren't available through Capisum yet; refund from your provider's dashboard.
 </Note>
 
 ## Build it
@@ -268,7 +268,7 @@ flowchart TB
     </Tip>
   </Step>
   <Step title="Retry a payout in review">
-    A payout moves to `manual_review` when the provider reports a sent attempt failed, when Capisum can't confirm an earlier attempt, or after the provider stayed paused for 24 hours. Read `failure.code` and `failure.provider_message`, fix the cause, check with the provider, then retry. Capisum re-sends it to the same provider.
+    A payout moves to `manual_review` when the provider refuses or fails a payout after it was sent (for example `INVALID_ACCOUNT` or `INSUFFICIENT_FUNDS`), when Capisum can't confirm an earlier attempt, or after the provider stayed paused for 24 hours. Read `failure.code` and `failure.provider_message`, fix the cause, check with the provider, then retry. Capisum re-sends it to the same provider.
 
     <CodeGroup>
     ```bash cURL
@@ -286,7 +286,7 @@ flowchart TB
     ```
     </CodeGroup>
 
-    Capisum refuses with `409 INVALID_STATUS_TRANSITION` when the payout isn't in `manual_review`, when an attempt is in flight or succeeded, or when the provider reported the last sent attempt failed less than 60 minutes ago (`error.details.retry_after` says when). To give up instead, resolve it as failed in the dashboard.
+    Capisum refuses with `409 INVALID_STATUS_TRANSITION` when the payout isn't in `manual_review`, when an attempt is in flight or succeeded, when the provider reported the last sent attempt failed less than 60 minutes ago (`error.details.retry_after` says when), or when the payout's status changed while you were retrying (reload it and try again). To give up instead, resolve it as failed in the dashboard.
   </Step>
 </Steps>
 
@@ -349,16 +349,16 @@ Each delivery is signed with HMAC-SHA256 over `{timestamp}.{raw_body}`. Retries 
     You don't know whether the payout was created. Send the same request with the same `X-Idempotency-Key`, or look it up with `GET /v1/transactions/ref/{reference}`. Never resend with a new key.
   </Accordion>
   <Accordion title="A payout is taking long, or you missed a webhook">
-    A payout in `uncertain` had an unclear provider answer: Capisum keeps checking and never marks it failed on a timeout alone. Call `POST /v1/transactions/{id}/verify` to ask the provider now; `verification.status` is `verified`, `pending`, `not_found` or `not_submitted`. Don't create a new payout.
+    A payout in `uncertain` had an unclear provider answer, such as a timeout or a dropped connection: Capisum checks with the provider, never sends it again on its own, and never marks it failed on a timeout alone. Call `POST /v1/transactions/{id}/verify` to ask the provider now; `verification.status` is `verified`, `pending`, `not_found` or `not_submitted`. `not_found` leaves the payout's status unchanged, because the provider may not have recorded it yet. Don't create a new payout.
   </Accordion>
   <Accordion title="Your balance at the provider is too low">
-    The provider rejects the sent payout and it moves to `manual_review` with `failure.code` `PROVIDER_FAILED`. Top up in the provider's dashboard, then retry.
+    The provider refuses the sent payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up in the provider's dashboard, confirm with the provider that it didn't pay, then retry.
   </Accordion>
   <Accordion title="The provider is down">
-    The payout stays `queued` with `failure.code` `CIRCUIT_OPEN`, and nothing is sent. Capisum sends it when the pause ends, or moves it to `manual_review` after 24 hours. There's no failover to another provider.
+    The payout stays `queued` with `failure.code` `CIRCUIT_OPEN`, and nothing is sent. Capisum sends it when the pause ends, a few payouts at a time, or moves it to `manual_review` 24 hours after it was first held. While it's held you can cancel it with `POST /v1/transactions/{id}/cancel`. There's no failover to another provider.
   </Accordion>
   <Accordion title="The provider blocks Capisum's IP">
-    `failure.code` is `PROVIDER_IP_NOT_WHITELISTED`. Add `209.71.85.56` to the provider's allowlist, then retry.
+    The payout moves to `manual_review` with `failure.code` `PROVIDER_IP_NOT_WHITELISTED`. Add `209.71.85.56` to the provider's allowlist, then retry.
   </Accordion>
   <Accordion title="The request is rejected">
     `400 VALIDATION_ERROR` names the bad field, and `400 PAYOUT_RAIL_REQUIRED` means you must send `destination.rail`. `404 NO_ROUTE_FOUND` means no default and no `provider`. `400 PROVIDER_NOT_CONNECTED` means the provider isn't connected in this environment, and `400 UNSUPPORTED_OPERATION` means it doesn't pay out. `409 ALREADY_EXISTS` means the `reference` is taken. `429 RATE_LIMIT_EXCEEDED`: wait for `retry-after` and retry with the same key.
@@ -368,7 +368,7 @@ Each delivery is signed with HMAC-SHA256 over `{timestamp}.{raw_body}`. Retries 
 ## Go live
 
 <Card title="Go-live checklist" icon="rocket">
-  - Connect each provider in **Live** and finish its setup (Transfer OTP off, IP allowlist).
+  - Connect each provider in **Production** and finish its setup (Transfer OTP off, IP allowlist).
   - Call `GET /v1/payouts/capabilities` with your `cps_live_` key and confirm your rails.
   - Set live payout defaults per currency, and fund each live balance.
   - Register a live webhook endpoint and store its signing secret server-side.

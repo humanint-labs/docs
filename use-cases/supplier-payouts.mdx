@@ -122,7 +122,8 @@ flowchart TB
         "account_number": "0123456789",
         "bank_code": "044",
         "bank_id": "ng.access_bank",
-        "currency": "NGN"
+        "currency": "NGN",
+        "request_provider_overridden": false
       },
       "meta": { "request_id": "req_5d1a9c4e", "timestamp": "2026-12-17T08:00:02.000Z" }
     }
@@ -352,10 +353,10 @@ export async function handleCapisumWebhook(rawBody, headers, db) {
     `429 RATE_LIMIT_EXCEEDED`. Limits are per API key per minute: wait for `retry-after` and resend with the same key.
   </Accordion>
   <Accordion title="Your balance is too low">
-    The provider rejects the payout and it moves to `manual_review` with `failure.code` `PROVIDER_FAILED`. Top up, then retry it.
+    The provider refuses the payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up, confirm with the provider that it didn't pay, then retry it.
   </Accordion>
   <Accordion title="The provider is down or unclear">
-    A paused provider leaves the payout `queued` (`CIRCUIT_OPEN`) and nothing is sent. A timeout puts it in `uncertain` while Capisum keeps checking. Keep the bill "sending" and don't recreate it.
+    A paused provider leaves the payout `queued` (`CIRCUIT_OPEN`) and nothing is sent. A timeout or a dropped connection puts it in `uncertain` while Capisum checks with the provider; it never sends it again on its own. Keep the bill "sending" and don't recreate it.
   </Accordion>
   <Accordion title="No provider is set up for the currency">
     `404 NO_ROUTE_FOUND` (no default, no `provider`), `400 PROVIDER_NOT_CONNECTED`, or `400 UNSUPPORTED_OPERATION` for a provider without payouts. Fix the default or connection.

@@ -13,11 +13,11 @@ Virtual Accounts give each of your customers bank details they can transfer mone
 | Capability | Status |
 | --- | --- |
 | Customers (`POST/GET /v1/customers`, `GET /v1/customers/{id}`) | Available |
-| Permanent Virtual Accounts (reusable, any amount) | Available: Fincra (NGN, GHS, KES), Flutterwave, Paystack and PalmPay (NGN) |
-| Temporary Virtual Accounts (one payment of a set amount, expires) | Available: Fincra, Flutterwave, Paystack and PalmPay (NGN only) |
+| Permanent virtual accounts (reusable, any amount) | Available: Fincra (NGN, GHS, KES), Flutterwave, Paystack and PalmPay (NGN) |
+| Temporary virtual accounts (one payment of a set amount, expires) | Available: Fincra, Flutterwave, Paystack and PalmPay (NGN only) |
 | List and fetch destinations (`GET /v1/pay-in-destinations`, `/{id}`) | Available |
 | Crypto deposit addresses (`type: crypto_address`) | Available, see [Crypto payments](/services/crypto-payments) |
-| USD, EUR and GBP Virtual Accounts | Not supported |
+| USD, EUR and GBP virtual accounts | Not supported |
 
 <Note>
   **Planned:** foreign-currency (USD, EUR, GBP) Virtual Accounts. Fincra's foreign-currency accounts need a document-based KYC flow that Capisum does not support yet, so requests for these currencies are rejected today.
@@ -39,19 +39,19 @@ All accounts use the `bank_transfer` rail. Call [`GET /v1/capabilities`](/api-re
 - **A connected provider account.** Connect Fincra, Flutterwave, Paystack or PalmPay in the [dashboard](https://app.capisum.com) for the same environment as your API key (`cps_test_…` for sandbox, `cps_live_…` for live). The provider approves your business, runs its own checks and holds the funds. Capisum never holds money. See [Provider connections](/services/provider-connections).
 - **The provider's webhook pointed at Capisum.** Paste the Capisum webhook URL the dashboard shows into the provider's portal. Capisum learns about deposits from these provider webhooks.
 - **Your own webhook endpoint** in the dashboard, so you receive `transaction.settled` when money arrives. See [Webhooks](/guides/webhooks).
-- **A provider choice.** Set a Virtual Account default for the currency in the dashboard, or send `provider` on each request. See [How the provider is chosen](#how-the-provider-is-chosen).
+- **A provider choice.** Set a virtual account default for the currency in the dashboard, or send `provider` on each request. See [How the provider is chosen](#how-the-provider-is-chosen).
 
 ### How the provider is chosen
 
 Customers and destinations use the same Connect-only rules as every Capisum request. See [Routing](/services/routing).
 
-1. If the dashboard has a **Virtual Account default** for the currency, Capisum always uses it, even if you send a different `provider`. If that provider is not connected in this environment, the request fails with `PROVIDER_NOT_CONNECTED`.
+1. If the dashboard has a **virtual account default** for the currency, Capisum always uses it, even if you send a different `provider`. If that provider is not connected in this environment, the request fails with `PROVIDER_NOT_CONNECTED`.
 2. Otherwise Capisum uses the `provider` you send. It must be connected in this environment.
 3. Otherwise the request fails with `NO_ROUTE_FOUND`.
 
 There is no failover: a request only ever goes to the selected provider.
 
-Once a customer is linked to a provider, later requests for that customer reuse the link when you send neither `provider` nor `currency`.
+Without `currency`, no default can apply. Customer requests (create and KYC) then use the `provider` you send, which must be connected. If you send neither, they reuse the customer's link when it's linked to exactly one provider, and otherwise fail with `NO_ROUTE_FOUND`.
 
 ## Provider requirements
 
@@ -79,7 +79,7 @@ Before you go live, also check these provider-side settings. See [Getting your p
 
 <Steps>
   <Step title="Create a customer">
-    [`POST /v1/customers`](/api-reference) creates a Capisum customer and links it to the pay-in provider. Send `currency` (so the Virtual Account default for that currency applies) or `provider`. Without either, the request fails with `NO_ROUTE_FOUND`.
+    [`POST /v1/customers`](/api-reference) creates a Capisum customer and links it to the pay-in provider. Send `currency` (so the virtual account default for that currency applies) or `provider`. Without either, the request fails with `NO_ROUTE_FOUND`.
 
     ```bash
     curl -X POST "https://api.capisum.com/v1/customers" \
@@ -132,9 +132,9 @@ Before you go live, also check these provider-side settings. See [Getting your p
     | `currency`, `provider` | Pick the pay-in provider. The dashboard default for `currency` wins over `provider`. |
     | `reference` | Your own ID, up to 100 characters. Sending a `reference` that already exists returns that customer, so retries are safe. |
 
-    Use the Capisum `id` (`cus_…`) everywhere. Provider customer IDs stay inside Capisum. `requirements.can_create_destination` tells you whether you can create a destination now. It is `true` for every current Virtual Account provider.
+    Use the Capisum `id` (`cus_…`) everywhere. Provider customer IDs stay inside Capisum. `requirements.can_create_destination` tells you whether you can create a destination now. It is `true` for every current virtual account provider.
   </Step>
-  <Step title="Create a Virtual Account">
+  <Step title="Create a virtual account">
     [`POST /v1/pay-in-destinations`](/api-reference) with `type: "bank_account"`. Omit `amount` for a permanent account; send `amount` for a temporary one.
 
     <Tabs>
@@ -222,9 +222,9 @@ Before you go live, also check these provider-side settings. See [Getting your p
     | Field | Notes |
     | --- | --- |
     | `customer_id` | Required. The `cus_…` ID from step 1. |
-    | `type` | `bank_account` for a Virtual Account (`crypto_address` is covered in [Crypto payments](/services/crypto-payments)) |
+    | `type` | `bank_account` for a virtual account (`crypto_address` is covered in [Crypto payments](/services/crypto-payments)) |
     | `currency` | Required. See [Providers and countries](#providers-and-countries). |
-    | `provider` | Optional when a Virtual Account default exists for `currency` |
+    | `provider` | Optional when a virtual account default exists for `currency` |
     | `amount` | Temporary accounts only. The exact amount to collect, in minor units (kobo). Positive integer. |
     | `expires_in` | Temporary accounts only, in seconds. Default `3600`, minimum `60`. Requires `amount`. Providers keep it within their own limits. |
     | `metadata` | Provider inputs such as `bvn`, `nin`, `cac_number`, `channel`, `preferred_bank`, plus your own keys. Identity numbers are never stored. |
@@ -232,7 +232,7 @@ Before you go live, also check these provider-side settings. See [Getting your p
     Show the payer `details`: `account_number`, `bank_name` and `account_name` (and `bank_code` where the provider returns it). For a temporary account, ask them to send exactly `details.amount` before `details.expires_at`.
   </Step>
   <Step title="Wait for the transfer">
-    When the customer pays in, the provider notifies Capisum, Capisum confirms the deposit with the provider, records a `pay_in` transaction and sends you `transaction.settled`. See [Collect payments](/services/collect-payments).
+    When the customer pays in, the provider notifies Capisum, Capisum confirms the deposit with the provider where a status check is supported (otherwise it relies on the provider's signed webhook), records a `pay_in` transaction and sends you `transaction.settled`. See [Collect payments](/services/collect-payments).
   </Step>
 </Steps>
 
@@ -259,7 +259,7 @@ All of them only return records from your API key's environment.
 
 ### Customer verification
 
-The API also has [`POST /v1/customers/{id}/kyc`](/api-reference) and `PUT /v1/customers/{id}/kyc` for providers that verify customers themselves before issuing accounts. None of the current Virtual Account providers need it. If `POST /v1/pay-in-destinations` ever returns `"status": "verification_required"` instead of a destination, follow `requirements.next_action` (`submit_kyc`, `wait_for_review` or `complete_hosted_verification`) and poll `GET /v1/customers/{id}`.
+The API also has [`POST /v1/customers/{id}/kyc`](/api-reference) and `PUT /v1/customers/{id}/kyc` for providers that verify customers themselves before issuing accounts. None of the current virtual account providers need it. If `POST /v1/pay-in-destinations` ever returns `"status": "verification_required"` instead of a destination, follow `requirements.next_action` (`submit_kyc`, `wait_for_review` or `complete_hosted_verification`) and poll `GET /v1/customers/{id}`.
 
 ## Lifecycle
 
@@ -283,8 +283,8 @@ All errors use the standard [error shape](/guides/errors).
 | Code | HTTP | When | What to do |
 | --- | --- | --- | --- |
 | `VALIDATION_ERROR` | 400 | Invalid body (for example `expires_in` without `amount`, a bad `phone`, a missing `name`), or `amount` sent to a provider that only issues permanent accounts | Fix the field named in `message` or `details` |
-| `UNSUPPORTED_OPERATION` | 400 | The provider cannot issue Virtual Accounts | Use Fincra, Flutterwave, Paystack or PalmPay |
-| `NO_ROUTE_FOUND` | 404 | No Virtual Account default for the currency and no `provider` sent | Set a default in the dashboard or send `provider` |
+| `UNSUPPORTED_OPERATION` | 400 | The provider cannot issue virtual accounts | Use Fincra, Flutterwave, Paystack or PalmPay |
+| `NO_ROUTE_FOUND` | 404 | No virtual account default for the currency and no `provider` sent, or a customer request without `currency` or `provider` for a customer that isn't linked to exactly one provider | Set a default in the dashboard, or send `currency` or `provider` |
 | `PROVIDER_NOT_CONNECTED` | 400 | The default or requested provider is not connected in this environment | Connect it, or use an API key for the environment where it is connected |
 | `NOT_FOUND` | 404 | Unknown `customer_id` or destination ID in this environment | Check the ID and the API key's environment |
 | `VALIDATION_ERROR` | 400 | A provider-specific check failed, for example missing `metadata.bvn`, missing customer `email`, or a temporary amount below the provider minimum | Fix the input named in `message`. See [Provider requirements](#provider-requirements) |
@@ -294,7 +294,7 @@ All errors use the standard [error shape](/guides/errors).
 
 ## Webhooks
 
-Creating a customer or a Virtual Account does not send a webhook. You receive one when money arrives:
+Creating a customer or a virtual account does not send a webhook. You receive one when money arrives:
 
 | Event | When |
 | --- | --- |
@@ -337,7 +337,7 @@ The payload is trimmed. See [Collect payments](/services/collect-payments#webhoo
     Issue crypto deposit addresses with the same endpoint.
   </Card>
   <Card title="Routing" icon="route" href="/services/routing">
-    Set a default Virtual Account provider per currency.
+    Set a default virtual account provider per currency.
   </Card>
   <Card title="Getting your provider accounts" icon="handshake" href="/guides/provider-onboarding">
     What each provider needs before you go live.

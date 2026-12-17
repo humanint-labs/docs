@@ -29,7 +29,7 @@ Capisum is software, not a bank. Each provider approves your business, runs its 
 
 ## Providers and countries
 
-| Provider | Slug | Payouts | Virtual Accounts | Crypto deposit addresses | Account verification | Balance |
+| Provider | Slug | Payouts | Virtual accounts | Crypto deposit addresses | Account verification | Balance |
 | --- | --- | --- | --- | --- | --- | --- |
 | Fincra | `fincra` | NGN bank; GHS and KES bank and mobile money | NGN, GHS, KES permanent; NGN temporary | — | Yes | Yes |
 | Paystack | `paystack` | NGN bank; GHS bank and mobile money; KES mobile money | NGN permanent and temporary | — | Yes | Yes |
@@ -42,7 +42,7 @@ Capisum is software, not a bank. Each provider approves your business, runs its 
   Flutterwave payouts through Capisum support NGN only. Use Fincra or Paystack for GHS and KES payouts.
 </Info>
 
-Refunds aren't available for any provider. See each service page for corridor details: [Send money](/services/send-money), [Virtual accounts](/services/virtual-accounts), [Crypto payments](/services/crypto-payments) and [Verify bank accounts](/services/verify-bank-accounts).
+Refunds aren't available through Capisum yet; refund from your provider's dashboard. See each service page for corridor details: [Send money](/services/send-money), [Virtual accounts](/services/virtual-accounts), [Crypto payments](/services/crypto-payments) and [Verify bank accounts](/services/verify-bank-accounts).
 
 ## Before you start
 
@@ -68,12 +68,12 @@ The connect form in the dashboard lists the exact fields for each provider. Capi
   <Accordion title="Fincra">
     - Add Capisum's outbound IP `209.71.85.56` to your Fincra IP allowlist **before** you create API keys. Fincra has three IP fields. The dashboard asks you to confirm this before it connects Fincra.
     - In Fincra's developer settings, paste your Capisum webhook URL and enable payout and collection (virtual account) notifications for the matching environment.
-    - For temporary Virtual Accounts, ask Fincra to enable Pay with Transfer on your business. NGN destinations need `metadata.bvn`.
+    - For temporary virtual accounts, ask Fincra to enable Pay with Transfer on your business. NGN destinations need `metadata.bvn`.
   </Accordion>
   <Accordion title="Paystack">
     - **Disable Transfer OTP.** Payouts don't work while it's on. In the [Paystack Dashboard](https://dashboard.paystack.com), open **Settings → Preferences**, and under **Transfers** uncheck **Transfer OTP confirmation**. The setting applies to your whole Paystack account, test mode included.
     - Under **Settings → API Keys & Webhooks**, add your Capisum webhook URL. Capisum relies on `transfer.success`, `transfer.failed` and `transfer.reversed`.
-    - For temporary Virtual Accounts, ask Paystack to enable Pay with Transfer on your business.
+    - For temporary virtual accounts, ask Paystack to enable Pay with Transfer on your business.
     - Capisum stores Paystack transfer recipients per connection and reuses them, so repeat payouts don't create duplicate beneficiaries.
   </Accordion>
   <Accordion title="Flutterwave">
@@ -88,7 +88,7 @@ The connect form in the dashboard lists the exact fields for each provider. Capi
     - Generate an RSA key pair locally with OpenSSL. Upload the public key to PalmPay, and paste the private key into Capisum as base64.
     - Copy PalmPay's platform public key from the Open API developer settings into Capisum, for webhook verification.
     - For production only, add `209.71.85.56` to your PalmPay live IP allowlist. The dashboard asks you to confirm this.
-    - Payout callbacks need no setup, because Capisum sends its webhook URL on every payout. For permanent Virtual Accounts, set the virtual account notify URL in the PalmPay portal to your Capisum PalmPay webhook URL.
+    - Payout callbacks need no setup, because Capisum sends its webhook URL on every payout. For permanent virtual accounts, set the virtual account notify URL in the PalmPay portal to your Capisum PalmPay webhook URL.
 
     Full steps: [PalmPay](/guides/palmpay).
   </Accordion>
@@ -234,7 +234,7 @@ curl https://api.capisum.com/v1/providers \
         "offramp": false,
         "conversion": false
       },
-      "supported_currencies": ["NGN", "GHS", "KES"],
+      "supported_currencies": ["NGN"],
       "supported_destinations": ["bank_account"],
       "connected": false
     },
@@ -267,7 +267,7 @@ curl https://api.capisum.com/v1/providers \
         "payin": true,
         "payout": false,
         "balance": true,
-        "account_resolution": true,
+        "account_resolution": false,
         "onramp": false,
         "offramp": false,
         "conversion": false
@@ -293,7 +293,7 @@ curl https://api.capisum.com/v1/providers \
 | Field | Description |
 | --- | --- |
 | `slug` | The value to send as `provider` in requests |
-| `capabilities` | What the provider supports on Capisum. `onramp`, `offramp` and `conversion` are `false` for every provider today. |
+| `capabilities` | What the provider supports on Capisum. `onramp`, `offramp` and `conversion` are `false` for every provider today. Bitnob reports `account_resolution: false`: it doesn't verify bank accounts through Capisum. |
 | `supported_currencies` | Bank payout currencies and crypto payout assets for payout providers, or collection assets for pay-in-only providers such as Bitnob |
 | `supported_destinations` | Payout destination types. Mobile money rails aren't listed here. Use [`GET /v1/payouts/capabilities`](/api-reference) for full rail detail. |
 | `connected` | `true` when the provider is connected in the API key's environment |
@@ -319,7 +319,7 @@ curl https://api.capisum.com/v1/providers/paystack/status \
     "latency_p50_ms": 420,
     "latency_p95_ms": 1310,
     "request_count": 200,
-    "errorCount": 3,
+    "error_count": 3,
     "recorded_at": "2026-12-17T09:25:00.000Z"
   },
   "meta": {

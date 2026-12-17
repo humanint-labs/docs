@@ -28,7 +28,7 @@ Pay with Transfer removes the matching. You open an account number for each orde
     Show the bank, account number and amount at checkout, on the invoice or in your app. For a temporary account, show a countdown to `expires_at`.
   </Step>
   <Step title="Get notified when the credit lands" icon="bell">
-    The provider reports the deposit, Capisum confirms it with the provider and sends your server `transaction.settled`. The payment carries the `customer_id` and `pay_in_destination_id` you stored.
+    The provider sends Capisum a signed deposit webhook. Where the provider supports a status check, Capisum confirms the deposit with it; otherwise it relies on the provider's signed webhook. Then Capisum sends your server `transaction.settled`. The payment carries the `customer_id` and `pay_in_destination_id` you stored.
   </Step>
   <Step title="Fulfil the order" icon="box-open">
     Mark the order paid, release the goods, activate the service or credit the balance. Do it once per `transaction_id`, so a repeated webhook never fulfils twice.
@@ -119,7 +119,7 @@ curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
     Capisum doesn't mark a temporary account as expired. Run your own timer from `details.expires_at`, and open a new account if the customer comes back later.
   </Accordion>
   <Accordion title="The customer needs a refund">
-    Capisum has no refund endpoint yet. Refund from your provider's dashboard.
+    Refunds aren't available through Capisum yet; refund from your provider's dashboard.
   </Accordion>
   <Accordion title="You don't have a provider account yet">
     Ask us from the dashboard's **Get started** panel. We'll point you to a provider that fits, and the provider approves your business. See [Getting your provider accounts](/guides/provider-onboarding).
@@ -146,3 +146,9 @@ curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
     Every field, provider requirement and error for accounts.
   </Card>
 </Columns>
+
+## Talk to us
+
+<Card title="See it with our team" icon="calendar-check" href="https://cal.com/synccohq/capisum-demo" cta="Book a demo">
+  Walk through Pay with Transfer in the dashboard, check provider coverage for your business, and get help opening the provider accounts you need. Prefer email? Write to hello@capisum.com.
+</Card>
