@@ -21,7 +21,13 @@
 
 ## Content boundaries
 
-**Document:** authentication, providers, payouts, Virtual Accounts (fiat pay-in), crypto deposit addresses and wallet pay-in, provider onboarding (what merchants need from each provider), webhooks (outgoing), transactions, pagination, idempotency, errors, sandbox.
+**Document:** the services (virtual accounts, collect payments, send money, verify bank accounts, crypto payments, currency conversion as planned, routing, provider connections), authentication, provider onboarding (what merchants need from each provider), webhooks (outgoing), transactions, pagination, idempotency, errors, sandbox.
+
+**Service-first structure:** each service has one page under `services/` with the same H2 sections in order: Availability, Providers and countries, Before you start, Provider requirements, Make a request, Lifecycle, Errors, Webhooks, Next steps. `services.mdx` is the overview and lists every service as Available or Planned. Planned capabilities (currency conversion, cards and hosted checkout, refunds) are labelled planned, with no dates and no request examples. Keep Capisum's REST endpoints; never describe a generic transaction endpoint.
+
+**Use cases** (`use-cases/`) are end-to-end walkthroughs, one business flow each, with these H2 sections in order: The problem, How it works, Before you start, Supported providers, Build it, Handle webhooks, Handle errors, Go live, API reference. Publish a use case only when every step works today; planned pieces (Capisum Checkout, cards, refunds, conversion) appear only as a "coming soon" note with no endpoints.
+
+**Routing and provider connections** are set up in the dashboard. Document the dashboard steps and their effect on `/v1/*` requests (the `provider` field, defaults, `NO_ROUTE_FOUND`, `PROVIDER_NOT_CONNECTED`), never the dashboard's `/api/v1/*` endpoints.
 
 User-facing name for fiat VA collection is **Virtual Accounts**; keep API paths, schemas, and `pay_in` domain terms as-is.
 
@@ -49,8 +55,15 @@ Postman customer folder: `../capisum-api/docs/api/postman-collection.json`.
 ```
 docs.json                  # all navigation, theme, API config
 index.mdx, quickstart.mdx, authentication.mdx    # Get started
-guides/*.mdx               # account-verification, crypto-addresses, errors, flutterwave, idempotency, pagination,
-                           #   palmpay, pay-ins, payouts, provider-network, provider-onboarding, providers, sandbox, webhooks
+services.mdx               # services overview (Available / Planned)
+services/*.mdx             # one page per service: virtual-accounts, collect-payments, send-money, verify-bank-accounts,
+                           #   crypto-payments, currency-conversion (planned), routing, provider-connections
+use-cases.mdx              # use-case overview
+use-cases/*.mdx            # end-to-end walkthroughs: wallet-funding, business-payouts, bank-account-verification,
+                           #   crypto-payments, online-payments, online-store
+guides/*.mdx               # errors, flutterwave, idempotency, pagination, palmpay, provider-onboarding, sandbox, webhooks
+                           #   (old guides/payouts, pay-ins, crypto-addresses, account-verification, providers and
+                           #   provider-network redirect to services/* in docs.json `redirects`)
 openapi.json               # GENERATED customer /v1/* spec — never hand-edit
 config/*-setup.json        # fincra/flutterwave/palmpay setup data (static egress IP, webhook URL, copy) — twin of the dashboard's
 logo/, favicon*.svg        # brand assets referenced by docs.json
@@ -59,7 +72,7 @@ style.css, .mintignore     # .mintignore also excludes drafts/ and *.draft.mdx
 ```
 
 - **Navigation:** pages are listed only in `docs.json`. A new page needs an entry there or it won't appear.
-  - **Guides tab** groups: Get started, Payouts, Virtual Accounts, Crypto addresses, Providers, API essentials.
+  - **Guides tab** groups: Get started, Services, Use cases, Configure, API essentials.
   - **API reference tab** opens with the `api-reference` overview page; the rest is generated from `openapi.json`. Its endpoint groups are Providers, Customers, Virtual Accounts and Transactions, and each entry is an endpoint such as `GET /v1/providers`.
 - **Frontmatter:** every page has exactly `title`, `sidebarTitle`, `description`, `keywords` (an array) and `icon` (a Font Awesome name).
 - **Components:** use the built-in Mintlify components already in use: `<Steps>`/`<Step>`, `<Card>`/`<Columns>`, `<Tabs>`/`<Tab>`, `<Note>`, `<Tip>`, `<Info>`, `<Warning>`, `<ResponseExample>`. Pages have no MDX `import`s and there is no `snippets/` folder.

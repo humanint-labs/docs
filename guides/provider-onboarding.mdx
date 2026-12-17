@@ -14,18 +14,26 @@ Capisum doesn't move money itself. It sends your requests to payment provider ac
 
 ## Need help getting onboarded?
 
-If you don't have an account with a supported provider yet, Capisum can help you get onboarded with one. Email [hello@capisum.com](mailto:hello@capisum.com) or [book a demo](https://cal.com/synccohq/capisum-demo) and tell us which services and currencies you need.
+If you don't have an account with a supported provider yet, Capisum can help you get onboarded with one.
+
+1. In the dashboard, open **Overview** and choose your services under **Get started**. Capisum lists the providers that cover them, per currency.
+2. Next to a provider, choose **Help me get one**, or choose **Ask us for help** if you aren't sure which provider fits. Tell us your services, currencies and business details.
+3. Our team replies by email and guides you through the provider's application. The request's status shows under **Get started**.
+
+You can also email [hello@capisum.com](mailto:hello@capisum.com) or [book a demo](https://cal.com/synccohq/capisum-demo).
+
+The provider reviews and approves your business and opens the account in your business's name. You keep direct access to it, and the provider holds your funds and handles settlement. When the provider gives you credentials, [connect them in the dashboard](#what-capisum-needs-from-every-provider) yourself.
 
 ## Which provider for which service
 
 | Service | Providers |
 | --- | --- |
-| Payouts | Fincra, Paystack, Flutterwave, PalmPay, Quidax, Bitnob |
-| Account verification | Fincra, Paystack, Flutterwave, PalmPay, Quidax, Bitnob |
+| Payouts | Fincra, Paystack, Flutterwave (NGN only), PalmPay, Quidax |
+| Account verification | Fincra, Paystack, Flutterwave, PalmPay, Quidax |
 | Virtual Accounts | Fincra, Paystack, Flutterwave, PalmPay |
 | Crypto deposit addresses | Quidax (USDT, USDC, BTC, ETH, SOL, XLM), Bitnob (BTC, USDT, USDC) |
 
-See [Providers](/guides/providers) for currencies and per-provider details.
+See [Providers](/services/provider-connections) for currencies and per-provider details.
 
 ## What Capisum needs from every provider
 
@@ -49,7 +57,7 @@ See [Providers](/guides/providers) for currencies and per-provider details.
 ### Paystack
 
 - API keys from your Paystack account (test keys for sandbox, live keys for production).
-- **Disable Transfer OTP** in the [Paystack Dashboard](https://dashboard.paystack.com) under **Settings → Preferences → Transfers**. Payouts don't work while it's on. See [Disable Transfer OTP](/guides/providers#disable-transfer-otp).
+- **Disable Transfer OTP** in the [Paystack Dashboard](https://dashboard.paystack.com) under **Settings → Preferences → Transfers**. Payouts don't work while it's on. See [Disable Transfer OTP](/services/provider-connections#provider-requirements).
 - For temporary Virtual Accounts, ask Paystack to enable Pay with Transfer on your business.
 - Paste your Capisum webhook URL in Paystack.
 
@@ -81,13 +89,13 @@ Full steps: [PalmPay](/guides/palmpay).
 
 - Your Quidax API credentials, as listed on the Quidax connect form in the dashboard.
 - Paste your Capisum webhook URL in Quidax.
-- Crypto deposit addresses are issued on sub-accounts inside your Quidax account. Review the pay-in settings under **Providers → Quidax → Pay-ins**. See [Crypto addresses](/guides/crypto-addresses).
+- Crypto deposit addresses are issued on sub-accounts inside your Quidax account. Review the pay-in settings under **Providers → Quidax → Pay-ins**. See [Crypto addresses](/services/crypto-payments).
 
 ### Bitnob
 
 - Your Bitnob API credentials, as listed on the Bitnob connect form in the dashboard.
 - Paste your Capisum webhook URL in Bitnob.
-- Fiat payouts debit your Bitnob crypto wallet, so keep the funding wallet topped up.
+- Through Capisum, Bitnob is used for crypto deposit addresses. Bitnob payouts aren't available yet.
 
 ## Next steps
 

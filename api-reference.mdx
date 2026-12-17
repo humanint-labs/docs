@@ -33,11 +33,11 @@ Successful responses wrap the resource in `data`, alongside a `meta` object that
 
 | Area | Endpoints |
 |---|---|
-| Providers | `GET /v1/capabilities`, `GET /v1/providers`, `GET /v1/providers/{slug}/status`, `GET /v1/providers/{slug}/balance`, `POST /v1/verify/account` |
+| Providers | `GET /v1/capabilities`, `GET /v1/providers`, `GET /v1/providers/{slug}/status`, `GET /v1/providers/{slug}/balance`, `GET /v1/providers/{slug}/balances`, `POST /v1/verify/account` |
 | Reference & capabilities | `GET /v1/reference/banks`, `GET /v1/payouts/capabilities` |
 | Customers | `POST /v1/customers`, `GET /v1/customers`, `GET /v1/customers/{id}`, `POST /v1/customers/{id}/kyc` |
 | Virtual Accounts and crypto addresses | `POST /v1/pay-in-destinations`, `GET /v1/pay-in-destinations`, `GET /v1/pay-in-destinations/{id}` |
-| Transactions | `POST /v1/transactions/payout`, `POST /v1/transactions/pay-in/merchant-wallet`, `GET /v1/transactions`, `GET /v1/transactions/ref/{reference}`, `GET /v1/transactions/{id}`, `POST /v1/transactions/{id}/verify` |
+| Transactions | `POST /v1/transactions/payout`, `POST /v1/transactions/pay-in/merchant-wallet`, `GET /v1/transactions`, `GET /v1/transactions/ref/{reference}`, `GET /v1/transactions/{id}`, `POST /v1/transactions/{id}/verify`, `POST /v1/transactions/{id}/retry` |
 
 Refunds are not offered. Issue refunds from your provider's own dashboard.
 

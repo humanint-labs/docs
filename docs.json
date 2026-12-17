@@ -40,7 +40,11 @@
       "expanded": "all"
     },
     "examples": {
-      "languages": ["bash", "javascript", "python"],
+      "languages": [
+        "bash",
+        "javascript",
+        "python"
+      ],
       "defaults": "required",
       "autogenerate": true
     },
@@ -56,7 +60,6 @@
         "groups": [
           {
             "group": "Get started",
-            "icon": "rocket",
             "pages": [
               "index",
               "quickstart",
@@ -65,43 +68,43 @@
             ]
           },
           {
-            "group": "Payouts",
-            "icon": "money-bill-transfer",
+            "group": "Services",
             "pages": [
-              "guides/payouts",
-              "guides/webhooks",
-              "guides/account-verification"
+              "services",
+              "services/virtual-accounts",
+              "services/collect-payments",
+              "services/send-money",
+              "services/verify-bank-accounts",
+              "services/crypto-payments",
+              "services/currency-conversion"
             ]
           },
           {
-            "group": "Virtual Accounts",
-            "icon": "money-bill-wave",
+            "group": "Use cases",
             "pages": [
-              "guides/pay-ins"
+              "use-cases",
+              "use-cases/wallet-funding",
+              "use-cases/business-payouts",
+              "use-cases/bank-account-verification",
+              "use-cases/crypto-payments",
+              "use-cases/online-payments",
+              "use-cases/online-store"
             ]
           },
           {
-            "group": "Crypto addresses",
-            "icon": "bitcoin-sign",
+            "group": "Configure",
             "pages": [
-              "guides/crypto-addresses"
-            ]
-          },
-          {
-            "group": "Providers",
-            "icon": "plug",
-            "pages": [
-              "guides/providers",
+              "services/routing",
+              "services/provider-connections",
               "guides/provider-onboarding",
               "guides/flutterwave",
-              "guides/palmpay",
-              "guides/provider-network"
+              "guides/palmpay"
             ]
           },
           {
             "group": "API essentials",
-            "icon": "list",
             "pages": [
+              "guides/webhooks",
               "guides/idempotency",
               "guides/pagination",
               "guides/errors"
@@ -116,7 +119,9 @@
         "groups": [
           {
             "group": "Overview",
-            "pages": ["api-reference"]
+            "pages": [
+              "api-reference"
+            ]
           },
           {
             "group": "Providers",
@@ -125,6 +130,7 @@
               "GET /v1/providers",
               "GET /v1/providers/{slug}/status",
               "GET /v1/providers/{slug}/balance",
+              "GET /v1/providers/{slug}/balances",
               "POST /v1/verify/account"
             ]
           },
@@ -152,7 +158,8 @@
               "GET /v1/transactions",
               "GET /v1/transactions/ref/{reference}",
               "GET /v1/transactions/{id}",
-              "POST /v1/transactions/{id}/verify"
+              "POST /v1/transactions/{id}/verify",
+              "POST /v1/transactions/{id}/retry"
             ]
           }
         ]
@@ -168,7 +175,9 @@
     }
   },
   "contextual": {
-    "options": ["assistant"]
+    "options": [
+      "assistant"
+    ]
   },
   "footer": {
     "links": [
@@ -219,5 +228,31 @@
     "color": {
       "dark": "#0A0A0A"
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/guides/payouts",
+      "destination": "/services/send-money"
+    },
+    {
+      "source": "/guides/account-verification",
+      "destination": "/services/verify-bank-accounts"
+    },
+    {
+      "source": "/guides/pay-ins",
+      "destination": "/services/virtual-accounts"
+    },
+    {
+      "source": "/guides/crypto-addresses",
+      "destination": "/services/crypto-payments"
+    },
+    {
+      "source": "/guides/providers",
+      "destination": "/services/provider-connections"
+    },
+    {
+      "source": "/guides/provider-network",
+      "destination": "/services/provider-connections"
+    }
+  ]
 }

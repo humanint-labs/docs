@@ -1,0 +1,83 @@
+---
+title: "Convert currencies"
+sidebarTitle: "Currency conversion"
+description: "Currency conversion is planned and not available yet. Learn what it would do, what Capisum won't do, and how to work across currencies today."
+keywords: ["currency conversion", "FX", "exchange", "on-ramp", "off-ramp", "swap", "planned", "crypto to fiat", "stablecoin"]
+icon: "arrow-right-arrow-left"
+---
+
+<Warning>
+Currency conversion isn't available yet. The API has no conversion, on-ramp or off-ramp endpoints, and requests to `/v1/conversion`, `/v1/onramp` or `/v1/offramp` return `404`.
+</Warning>
+
+Currency conversion would let you exchange one currency or crypto asset for another, for example USDT to NGN, through a provider account you already connect to Capisum.
+
+## Availability
+
+| Capability | Status |
+| --- | --- |
+| Converting between fiat currencies | Planned |
+| Converting crypto to fiat (off-ramp) or fiat to crypto (on-ramp) | Planned |
+| Swapping between crypto assets | Planned |
+
+<Note>
+**Planned.** Conversion is on the roadmap. Scope, supported pairs and providers will be confirmed before it's released. Nothing on this page is a commitment to a specific provider, pair, rate or fee.
+</Note>
+
+### How it would work
+
+- Conversion would run on **your own provider account**, the same way payouts and pay-ins do today. Your provider would quote the rate, execute the exchange and hold both sides of it.
+- Capisum would send the request to your provider and report the result. **Capisum wouldn't hold your funds**, act as a counterparty or set exchange rates.
+- Your provider would stay responsible for approving your business for conversion, compliance checks and settlement.
+
+### What you can do today
+
+- **Collect in each currency.** Use [Virtual Accounts](/services/virtual-accounts) for fiat and [crypto deposit addresses](/services/crypto-payments) for crypto. Each provider holds the balance for its currency.
+- **Pay out in each currency.** [Send money](/services/send-money) from the provider balance that holds that currency.
+- **Convert in your provider's own dashboard.** If your provider offers conversion, you can do it there, directly on your account, and then use Capisum to collect or pay out the result.
+- **Register interest.** Email [hello@capisum.com](mailto:hello@capisum.com) with the currencies or assets you need to convert and the provider you use.
+
+## Providers and countries
+
+Not available yet. No provider is enabled for conversion on Capisum.
+
+## Before you start
+
+Not available yet.
+
+## Provider requirements
+
+Not available yet. When conversion arrives, your provider will decide whether your business can convert and which pairs it can use.
+
+## Make a request
+
+Not available yet. There are no conversion endpoints to call.
+
+## Lifecycle
+
+Not available yet.
+
+## Errors
+
+Not available yet. A request to a conversion path returns `404`.
+
+## Webhooks
+
+Not available yet. No conversion webhook events are sent.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Services overview" icon="table-cells-large" href="/services">
+    See every service and whether it's available or planned.
+  </Card>
+  <Card title="Crypto payments" icon="coins" href="/services/crypto-payments">
+    Accept crypto deposits and send crypto to wallets.
+  </Card>
+  <Card title="Send money" icon="paper-plane" href="/services/send-money">
+    Pay out in each currency your providers support.
+  </Card>
+  <Card title="Virtual Accounts" icon="building-columns" href="/services/virtual-accounts">
+    Collect fiat payments into accounts on your provider.
+  </Card>
+</Columns>

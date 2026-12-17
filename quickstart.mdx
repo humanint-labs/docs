@@ -94,7 +94,7 @@ curl -s -X POST "$CAPISUM_BASE_URL/v1/transactions/payout" \
   }'
 ```
 
-For other currencies and destination types, see [Payout integration](/guides/payouts). The response returns `status: queued`. Capisum submits the payout to the provider asynchronously.
+For other currencies and destination types, see [Payout integration](/services/send-money). The response returns `status: queued`. Capisum submits the payout to the provider asynchronously.
 
 ## 6. Check status
 
@@ -111,7 +111,7 @@ curl -s -X POST "$CAPISUM_BASE_URL/v1/transactions/{id}/verify" \
 ## Next steps
 
 <Columns cols={2}>
-  <Card title="Providers" icon="plug" href="/guides/providers">
+  <Card title="Providers" icon="plug" href="/services/provider-connections">
     Available providers and capabilities.
   </Card>
   <Card title="Getting your provider accounts" icon="handshake" href="/guides/provider-onboarding">
@@ -120,7 +120,7 @@ curl -s -X POST "$CAPISUM_BASE_URL/v1/transactions/{id}/verify" \
   <Card title="Authentication" icon="key" href="/authentication">
     API keys and environments.
   </Card>
-  <Card title="Payout integration" icon="money-bill-transfer" href="/guides/payouts">
+  <Card title="Payout integration" icon="money-bill-transfer" href="/services/send-money">
     Currencies, destinations, and go-live checklist.
   </Card>
   <Card title="Webhooks" icon="webhook" href="/guides/webhooks">

@@ -1,0 +1,379 @@
+---
+title: "Take payments in an online store"
+sidebarTitle: "Online store"
+description: "Collect from shoppers at checkout with a temporary Virtual Account or a crypto address for each order, mark orders paid on transaction.settled, and handle expiry, partial payments and duplicates."
+keywords: ["online store", "e-commerce", "checkout", "order payment", "pay by transfer", "temporary virtual account", "crypto checkout", "transaction.settled", "order status", "Capisum Checkout", "card payments"]
+icon: "cart-shopping"
+---
+
+This guide is for online stores that want shoppers to pay at checkout through the store's own payment provider accounts. By the end, every order gets its own payment details, your store marks the order paid when `transaction.settled` arrives, and it ships only paid orders.
+
+## The problem
+
+A store needs to know, quickly and without manual checks, which order a payment belongs to and whether it is paid in full. Asking shoppers to transfer to one company account and upload a receipt slows down fulfilment and invites mistakes and fraud.
+
+Capisum gives each order its own payment details from the providers you connect:
+
+- **Bank transfer:** a temporary Virtual Account for the order total that expires after a set time.
+- **Crypto:** a deposit address on your own Quidax or Bitnob wallet, tracked as one expected deposit for the order.
+
+Your provider holds the money and settles it to you. Capisum issues the details, records each payment as a `pay_in` transaction and sends your store a signed webhook when it settles.
+
+<Note>
+  **Coming soon: Capisum Checkout.** A hosted checkout page with card payments. Until it launches, build checkout with the API as described below. See [Capisum Checkout (coming soon)](#capisum-checkout-coming-soon).
+</Note>
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    participant Shopper
+    participant Store as Your store
+    participant Capisum
+    participant Provider
+    Shopper->>Store: Place order, choose bank transfer
+    Store->>Capisum: POST /v1/customers (reference = shopper ID)
+    Store->>Capisum: POST /v1/pay-in-destinations (amount = order total)
+    Capisum->>Provider: Create temporary account
+    Capisum-->>Store: account details + expires_at
+    Store-->>Shopper: Order page with details and countdown
+    Shopper->>Provider: Bank transfer
+    Provider->>Capisum: Deposit webhook
+    Capisum->>Provider: Confirm deposit
+    Capisum->>Store: transaction.settled
+    Store->>Store: Mark order paid, start fulfilment
+    Store-->>Shopper: Order confirmed
+```
+
+For crypto, the store calls `POST /v1/transactions/pay-in/merchant-wallet` instead of the two customer and destination calls, and matches the webhook on `transaction_id`.
+
+## Before you start
+
+- [ ] A Capisum account and an API key (`cps_test_…` while you build). See [Authentication](/authentication).
+- [ ] **Bank transfer:** Fincra, Flutterwave, Paystack or PalmPay connected in the [dashboard](https://app.capisum.com), with temporary accounts switched on by the provider (Pay with Transfer on Paystack and Fincra, Pay with Bank Transfer on PalmPay). See [Getting your provider accounts](/guides/provider-onboarding).
+- [ ] **Crypto:** Quidax or Bitnob connected. See [Crypto payments](/services/crypto-payments).
+- [ ] Each provider's webhook pointed at the Capisum webhook URL the dashboard shows.
+- [ ] Your store's webhook endpoint saved in the dashboard, with its signing secret stored. See [Webhooks](/guides/webhooks).
+- [ ] A dashboard default for NGN (Virtual Account) and for each crypto asset you accept, or a `provider` on every request. A dashboard default always wins over `provider`. See [Routing](/services/routing).
+- [ ] Shopper email captured at checkout. Fincra, Flutterwave and Paystack need it for temporary accounts.
+
+## Supported providers
+
+| Payment method | Provider | `provider` | Currencies or assets | Notes |
+| --- | --- | --- | --- | --- |
+| Bank transfer | Fincra | `fincra` | NGN | Whole naira totals (a multiple of `100` kobo). Fincra sets the expiry. |
+| Bank transfer | Flutterwave | `flutterwave` | NGN | |
+| Bank transfer | Paystack | `paystack` | NGN | Expiry kept between 15 minutes and 8 hours. `details.amount` can include Paystack's fee. |
+| Bank transfer | PalmPay | `palmpay` | NGN | Orders of at least ₦100. Expiry kept between 30 minutes and 24 hours. |
+| Crypto | Quidax | `quidax` | USDT, USDC, BTC, ETH, SOL, XLM | `network` required |
+| Crypto | Bitnob | `bitnob` | BTC, USDT, USDC | |
+
+Card payments aren't supported yet. Order-level bank transfer is NGN only, because temporary accounts are NGN only.
+
+## Build it
+
+### Map your order states
+
+Keep your own order state and drive it from Capisum transaction statuses:
+
+| Your order state | Capisum | How you learn about it |
+| --- | --- | --- |
+| `awaiting_payment` | Destination `active` (bank) or transaction `processing` (crypto), no settled transaction yet | Your create request |
+| `paid` | `pay_in` transaction `settled`, amount at least the order total | `transaction.settled` webhook |
+| `part_paid` | `pay_in` transaction `settled`, amount below the order total (bank transfer) | `transaction.settled` webhook |
+| `payment_failed` | `pay_in` transaction `failed` | `transaction.failed` webhook |
+| `expired` | No Capisum status. Capisum doesn't expire temporary accounts on its own. | Your own timer on `details.expires_at` |
+| `reversed` | `pay_in` transaction `refunded` (the provider reversed the deposit) | `transaction.refunded` webhook |
+| `shipped` | — | Your system, after `paid` |
+
+### Bank transfer at checkout
+
+<Steps>
+  <Step title="Create or reuse the shopper as a customer">
+    Use your shopper ID as `reference`. A repeat call with the same `reference` returns the existing customer, so returning shoppers keep one customer record. For guest checkout, derive a stable `reference` from the guest's email so a returning guest maps to the same customer.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/customers" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "type": "individual",
+        "name": "Amaka Eze",
+        "email": "amaka@example.com",
+        "phone": "+2348031234567",
+        "country": "NG",
+        "currency": "NGN",
+        "reference": "shopper-88213"
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "cus_9e8d7c6b5a4f3e2d1c0b9a",
+        "type": "individual",
+        "name": "Amaka Eze",
+        "email": "amaka@example.com",
+        "reference": "shopper-88213",
+        "provider": "flutterwave",
+        "requirements": { "can_create_destination": true, "due": [], "next_action": "none" },
+        "environment": "staging"
+      },
+      "meta": { "request_id": "req_6a5b4c3d", "timestamp": "2026-12-17T14:00:00.000Z" }
+    }
+    ```
+
+    **Store** the `cus_…` ID on the shopper's account.
+  </Step>
+  <Step title="Create a temporary account for the order total">
+    Send the order total in kobo as `amount`, how long the shopper has to pay as `expires_in` (seconds), and your order ID in `metadata`.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "customer_id": "cus_9e8d7c6b5a4f3e2d1c0b9a",
+        "type": "bank_account",
+        "currency": "NGN",
+        "provider": "flutterwave",
+        "amount": 1875000,
+        "expires_in": 1800,
+        "metadata": { "order_id": "ORD-10457" }
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "pid_2b3c4d5e6f7a8b9c0d1e2f",
+        "customer_id": "cus_9e8d7c6b5a4f3e2d1c0b9a",
+        "type": "bank_account",
+        "currency": "NGN",
+        "status": "active",
+        "reusable": false,
+        "provider": "flutterwave",
+        "details": {
+          "account_number": "8573920146",
+          "bank_name": "WEMA BANK",
+          "account_name": "Amaka Eze",
+          "amount": "1875000",
+          "expires_at": "2026-12-17T14:31:00.000Z"
+        },
+        "rails": ["bank_transfer"],
+        "metadata": { "order_id": "ORD-10457" },
+        "environment": "staging"
+      },
+      "meta": { "request_id": "req_0f1e2d3c", "timestamp": "2026-12-17T14:01:00.000Z" }
+    }
+    ```
+
+    **Store** the destination `id` (`pid_…`), `details.amount` and `details.expires_at` on the order, and set it to `awaiting_payment`. The settled transaction carries this ID as `pay_in_destination_id`, which is how you find the order later. It doesn't copy the destination's `metadata`.
+
+    Every request creates a new account and there is no idempotency key on this endpoint, so create one account per order and reuse it if the shopper reloads the order page.
+  </Step>
+  <Step title="Show the details with a countdown">
+    On the order page, show the account number, bank name, account name and the amount to send, with a countdown to `details.expires_at`. Always use `expires_at` from the response: the provider may have shortened or lengthened the time you asked for.
+
+    When the countdown ends, move the order to `expired` in your system and release any reserved stock. Capisum doesn't change the destination's status when `expires_at` passes.
+  </Step>
+  <Step title="Mark the order paid">
+    When `transaction.settled` arrives, find the order by `data.pay_in_destination_id`, compare `data.amount` with the order total, and move the order to `paid` (or `part_paid`). See [Handle webhooks](#handle-webhooks).
+  </Step>
+  <Step title="Ship">
+    Start fulfilment only from `paid`, never from the shopper saying they have paid. Send the confirmation email at the same point.
+  </Step>
+</Steps>
+
+### Crypto at checkout
+
+<Steps>
+  <Step title="Request a deposit address for the order">
+    Use the order ID in `X-Idempotency-Key` so a retry returns the same transaction.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/transactions/pay-in/merchant-wallet" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -H "X-Idempotency-Key: ord-10457-usdt" \
+      -d '{
+        "amount": "1200000000",
+        "asset": "USDT",
+        "network": "trc20",
+        "provider": "quidax",
+        "customer": { "email": "amaka@example.com", "name": "Amaka Eze" },
+        "metadata": { "order_id": "ORD-10457" }
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "4a3b2c1d-0e9f-4a8b-9c7d-6e5f4a3b2c1d",
+        "type": "pay_in",
+        "status": "processing",
+        "amount": 1200000000,
+        "currency": "USDT",
+        "provider": "quidax",
+        "reference": "txn_1f2e3d4c5b6a7f8e9d0c1b",
+        "deposit": {
+          "type": "crypto_address",
+          "address_id": "addr_7h6g5f4e3d",
+          "asset": "USDT",
+          "address": "TXk8qWm3n5Pz2Lr7vB4cJ9hD1sF6gA0eYt",
+          "network": "trc20",
+          "wallet": "merchant_wallet"
+        },
+        "metadata": { "order_id": "ORD-10457" },
+        "environment": "staging"
+      },
+      "meta": { "request_id": "req_9d8c7b6a", "timestamp": "2026-12-17T14:02:00.000Z" }
+    }
+    ```
+
+    `1200000000` is 12 USDT (8-decimal minor units). **Store** the transaction `id` on the order. If `deposit.address` is empty, fetch the transaction again with [`GET /v1/transactions/{id}`](/api-reference) until the provider fills it in.
+  </Step>
+  <Step title="Show the address and wait">
+    Show the address, network and amount, and tell the shopper to send on that network only. A deposit of at least `amount` settles the transaction and you receive `transaction.settled`. A smaller deposit doesn't settle it: the transaction stays `processing`. This endpoint has no expiry, so run your own order timer.
+  </Step>
+</Steps>
+
+### Returning and repeat shoppers
+
+- **Returning shoppers** reuse their customer record: send the same `reference` and you get the same `cus_…` back.
+- **Frequent buyers** can get a permanent Virtual Account (no `amount`) that they pay into again and again, for example to fund a store wallet or account balance. Each transfer becomes its own `pay_in` transaction. Permanent accounts usually need a BVN or NIN. See [Fund a digital wallet](/use-cases/wallet-funding).
+
+### Refunds
+
+Refunds aren't available through Capisum yet. Refund the shopper from your provider's dashboard, or send the money back with a [payout](/services/send-money), and update the order in your system.
+
+## Handle webhooks
+
+| Event | When | What your store does |
+| --- | --- | --- |
+| `transaction.settled` | A payment is confirmed | Move the order to `paid` or `part_paid` |
+| `transaction.failed` | The provider reports the deposit failed | Move the order to `payment_failed` |
+| `transaction.refunded` | The provider reversed a settled deposit | Move the order to `reversed` and hold shipment |
+
+Creating an account or address sends no webhook, and neither does a move to `processing`.
+
+```json
+{
+  "event": "transaction.settled",
+  "transaction_id": "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
+  "reference": "txn_3c4d5e6f7a8b9c0d1e2f3a",
+  "status": "settled",
+  "data": {
+    "id": "8f7e6d5c-4b3a-4c2d-9e1f-0a9b8c7d6e5f",
+    "type": "pay_in",
+    "status": "settled",
+    "amount": 1875000,
+    "currency": "NGN",
+    "provider": "flutterwave",
+    "customer_id": "cus_9e8d7c6b5a4f3e2d1c0b9a",
+    "pay_in_destination_id": "pid_2b3c4d5e6f7a8b9c0d1e2f",
+    "deposit": {
+      "type": "bank_account",
+      "account_number": "8573920146",
+      "bank_name": "WEMA BANK",
+      "currency": "NGN"
+    },
+    "metadata": {},
+    "customer_email": "amaka@example.com",
+    "environment": "staging"
+  }
+}
+```
+
+The handler verifies `X-Capisum-Signature` (HMAC-SHA256 of `{X-Capisum-Timestamp}.{raw body}` with your signing secret) and handles each `transaction_id` plus `event` once. The payload has no separate event ID; `X-Capisum-Delivery-Id` stays the same across automatic retries of a delivery and is useful for logs.
+
+```javascript
+import { createServer } from "node:http";
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const SECRET = process.env.CAPISUM_WEBHOOK_SECRET;
+
+function verify(rawBody, signature = "", timestamp = "") {
+  const expected = createHmac("sha256", SECRET).update(`${timestamp}.${rawBody}`).digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+createServer((req, res) => {
+  let raw = "";
+  req.on("data", (chunk) => (raw += chunk));
+  req.on("end", async () => {
+    if (!verify(raw, req.headers["x-capisum-signature"], req.headers["x-capisum-timestamp"])) {
+      res.writeHead(401).end();
+      return;
+    }
+    const { event, transaction_id, data } = JSON.parse(raw);
+
+    // A unique index on (transaction_id, event) makes this insert fail for duplicates.
+    const isNew = await db.recordWebhook(transaction_id, event);
+    if (isNew && event === "transaction.settled") {
+      const order = data.pay_in_destination_id
+        ? await db.orderByDestination(data.pay_in_destination_id) // bank transfer
+        : await db.orderByTransaction(transaction_id); // crypto
+      await db.applyPayment(order, transaction_id, data.amount); // paid, part_paid or overpaid
+    }
+    res.writeHead(200).end();
+  });
+}).listen(8080);
+```
+
+Return `2xx` quickly and push fulfilment to a background job. Failed deliveries are retried up to 5 times.
+
+## Handle errors
+
+All errors use the standard [error shape](/guides/errors).
+
+| What happened | Code and status | What your store should do |
+| --- | --- | --- |
+| Invalid input, for example a missing shopper `email`, `expires_in` without `amount`, or an order below PalmPay's ₦100 | `VALIDATION_ERROR` 400 | Fix the field named in `message`. Offer another payment method if the order can't meet the provider's rules. |
+| No default for NGN or the asset, and no `provider` sent | `NO_ROUTE_FOUND` 404 | Set a default in the dashboard or send `provider` |
+| The provider isn't connected in this environment | `PROVIDER_NOT_CONNECTED` 400 | Connect it, or use the matching API key |
+| The provider rejected the request, for example Pay with Transfer isn't switched on | `PROVIDER_ERROR` 400 | Read `message` and fix the provider setting |
+| The provider is down or slow | `PROVIDER_ERROR` 502 or `PROVIDER_TIMEOUT` 502 | Show "try again" or another payment method. Before creating a new account, list `GET /v1/pay-in-destinations?customer_id=…&status=active` and reuse one whose `metadata.order_id` matches, so the shopper doesn't get two accounts for one order. |
+| Retrying a crypto order | — | Reuse the same `X-Idempotency-Key` to get the original transaction back. If the address request failed, the transaction is `failed`: retry with a new key. |
+| Too many requests | `RATE_LIMIT_EXCEEDED` 429 | Back off and retry |
+| Shopper pays less than the total | `transaction.settled` with a smaller `data.amount` | Mark the order `part_paid` and don't ship. Collect the balance on a new temporary account, or refund. Capisum doesn't compare the amount with the account's `amount`. |
+| Shopper pays more than the total | `transaction.settled` with a larger `data.amount` | Mark the order `paid` and return the excess from your provider's dashboard or with a payout |
+| Shopper pays after the countdown | `transaction.settled` after the order moved to `expired`, if the provider still accepted the transfer | Reopen the order if stock allows, or refund. Never drop a settled transaction. |
+| Shopper pays twice | Two settled transactions with the same `pay_in_destination_id` | Apply the first, refund the second |
+| The same webhook arrives twice | — | Dedupe on `transaction_id` plus `event` |
+| A webhook never arrived | — | Reconcile with `GET /v1/transactions?type=pay_in&status=settled`, or call `POST /v1/transactions/{id}/verify` |
+
+## Capisum Checkout (coming soon)
+
+<Note>
+  **Coming soon.** Capisum Checkout isn't available yet, and it has no endpoints today. Email [hello@capisum.com](mailto:hello@capisum.com) to hear when it launches.
+</Note>
+
+Capisum Checkout will be a hosted checkout page for your store. You'll be able to orchestrate which payment methods and providers your shoppers see on it: card payments, bank transfer and crypto, all through your own provider accounts. Card payments are coming soon.
+
+Until Checkout launches, build checkout with the API flow on this page.
+
+## Go live
+
+- [ ] Connect each provider in **live** and switch to a `cps_live_…` key.
+- [ ] Ask each bank-transfer provider to switch on temporary accounts in live.
+- [ ] Add `209.71.85.56` to the Fincra and Flutterwave (and PalmPay live) IP allowlists.
+- [ ] Point each provider's live webhook at your live Capisum webhook URL.
+- [ ] Save your live webhook endpoint and store its signing secret.
+- [ ] Set live dashboard defaults, or send `provider`.
+- [ ] Place a real low-value order end to end, and check that only `paid` orders reach fulfilment.
+- [ ] Schedule a daily reconciliation with `GET /v1/transactions`.
+
+## API reference
+
+- [`POST /v1/customers`](/api-reference)
+- [`POST /v1/pay-in-destinations`](/api-reference)
+- [`GET /v1/pay-in-destinations`](/api-reference)
+- [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference)
+- [`GET /v1/transactions`](/api-reference)
+- [`GET /v1/transactions/{id}`](/api-reference)
+- [`POST /v1/transactions/{id}/verify`](/api-reference)
+
+Related: [Collect online payments](/use-cases/online-payments), [Virtual accounts](/services/virtual-accounts), [Crypto payments](/services/crypto-payments), [Webhooks](/guides/webhooks).

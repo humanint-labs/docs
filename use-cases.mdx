@@ -1,0 +1,50 @@
+---
+title: "Use cases"
+sidebarTitle: "All use cases"
+description: "End-to-end walkthroughs for common payment flows built on Capisum: wallet funding, payouts, account verification, crypto payments, online payments and online stores."
+keywords: ["use cases", "integration guides", "wallet funding", "virtual accounts", "payouts", "account verification", "crypto payments", "online payments", "online store", "e-commerce"]
+icon: "lightbulb"
+---
+
+Each use case walks through one business flow from start to finish: the problem, what you need before you start, which providers support it, the API calls in order, the webhooks to handle, what can go wrong, and the endpoints involved. Every guide uses capabilities that work today, through the provider accounts you connect.
+
+<Columns cols={2}>
+  <Card title="Fund digital wallets" icon="wallet" href="/use-cases/wallet-funding">
+    Give each user a dedicated bank account number and credit their in-app balance when they transfer money in.
+  </Card>
+  <Card title="Automate business payouts" icon="money-bill-transfer" href="/use-cases/business-payouts">
+    Pay vendors, sellers or contractors from your provider balance without duplicates.
+  </Card>
+  <Card title="Verify bank accounts" icon="user-check" href="/use-cases/bank-account-verification">
+    Confirm the account name before you save a bank account or send money.
+  </Card>
+  <Card title="Accept crypto payments" icon="coins" href="/use-cases/crypto-payments">
+    Take stablecoin and crypto deposits for top-ups or individual orders.
+  </Card>
+  <Card title="Collect online payments" icon="hand-holding-dollar" href="/use-cases/online-payments">
+    Get paid for an invoice, booking or bill by bank transfer or crypto.
+  </Card>
+  <Card title="Take payments in an online store" icon="cart-shopping" href="/use-cases/online-store">
+    Collect from shoppers at checkout and mark orders paid automatically.
+  </Card>
+</Columns>
+
+<Note>
+**Coming soon:** Capisum Checkout, a hosted checkout page that lets you choose which payment methods and providers your customers see, with card payments. Until it launches, build checkout with the API, as shown in [Take payments in an online store](/use-cases/online-store).
+</Note>
+
+## Before any use case
+
+<Steps>
+  <Step title="Connect a provider account">
+    Connect an account you own with a provider that supports the flow, or ask us to help you open one. See [Manage provider connections](/services/provider-connections).
+  </Step>
+  <Step title="Create an API key and a webhook endpoint">
+    Start in sandbox with a `cps_test_` key. See [Authentication](/authentication), [Sandbox](/guides/sandbox) and [Webhooks](/guides/webhooks).
+  </Step>
+  <Step title="Pick the provider for each currency">
+    Set a default provider per currency or asset in the dashboard, or send `provider` with each request. See [Configure routing](/services/routing).
+  </Step>
+</Steps>
+
+For the full reference of each capability, see [Services](/services) and the [API reference](/api-reference).

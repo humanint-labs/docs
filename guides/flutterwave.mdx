@@ -16,10 +16,10 @@ Connect Flutterwave in the [dashboard](https://app.capisum.com/providers) with y
 
 | Operation | Status | Capisum API |
 | --- | --- | --- |
-| Payouts to Nigerian bank accounts | Available | [Payouts](/guides/payouts) |
-| Virtual Accounts, permanent and temporary | Available | [Pay-ins](/guides/pay-ins) |
-| Account verification | Available | [Account verification](/guides/account-verification) |
-| Balance lookup | Available | [Providers](/guides/providers) |
+| Payouts to Nigerian bank accounts | Available | [Payouts](/services/send-money) |
+| Virtual Accounts, permanent and temporary | Available | [Pay-ins](/services/virtual-accounts) |
+| Account verification | Available | [Account verification](/services/verify-bank-accounts) |
+| Balance lookup | Available | [Providers](/services/provider-connections) |
 
 You use the same Capisum endpoints as with any other provider. Flutterwave details never appear in Capisum responses.
 
@@ -74,10 +74,10 @@ Flutterwave issues two kinds of NGN Virtual Accounts through [`POST /v1/pay-in-d
 - **Permanent:** reusable for any amount. Send the customer's BVN in `metadata.bvn` (or NIN in `metadata.nin`), 11 digits.
 - **Temporary:** for one payment. Send `amount` (minor units) and optionally `expires_in` (seconds, default 3600). No BVN needed. The response includes `details.amount` and `details.expires_at`.
 
-The customer needs an `email`. See [Pay-ins → Account types](/guides/pay-ins#account-types) for examples.
+The customer needs an `email`. See [Pay-ins → Account types](/services/virtual-accounts#permanent-and-temporary-accounts) for examples.
 
 ## Moving from v4 credentials
 
 Capisum now uses Flutterwave's v3 API only. If you connected Flutterwave with a v4 Client ID and Client secret, reconnect with your v3 public key, secret key, and encryption key. Until you do, Flutterwave requests through that connection fail with a "reconnect" message and no money moves. Connections that already saved v3 keys keep working.
 
-See [Providers](/guides/providers), [Payouts](/guides/payouts), [Pay-ins](/guides/pay-ins), and [Errors](/guides/errors).
+See [Providers](/services/provider-connections), [Payouts](/services/send-money), [Pay-ins](/services/virtual-accounts), and [Errors](/guides/errors).

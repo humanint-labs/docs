@@ -1,0 +1,88 @@
+---
+title: "Services"
+sidebarTitle: "All services"
+description: "What you can do with Capisum, which services are available today, and which are planned. Each service runs through the provider accounts you connect."
+keywords: ["services", "virtual accounts", "collect payments", "payouts", "send money", "account verification", "crypto payments", "currency conversion", "routing", "provider connections"]
+icon: "layer-group"
+---
+
+Capisum is organized around what you want to do. Pick a service, connect a provider account that supports it, and call the matching endpoint. Each service runs through a provider account you own: the provider approves your business, holds your funds and settles them. Capisum sends the request, tracks the transaction and sends you webhooks.
+
+## Move money
+
+<Columns cols={2}>
+  <Card title="Create virtual accounts" icon="building-columns" href="/services/virtual-accounts">
+    Give each customer a bank account number to pay into. Available.
+  </Card>
+  <Card title="Collect payments" icon="hand-holding-dollar" href="/services/collect-payments">
+    Receive bank transfers and crypto deposits, and track each pay-in. Available.
+  </Card>
+  <Card title="Send money" icon="money-bill-transfer" href="/services/send-money">
+    Pay out to bank accounts, mobile money wallets and crypto wallets. Available.
+  </Card>
+  <Card title="Verify bank accounts" icon="user-check" href="/services/verify-bank-accounts">
+    Check the account name before you pay. Available.
+  </Card>
+  <Card title="Accept crypto payments" icon="coins" href="/services/crypto-payments">
+    Give customers deposit addresses for stablecoins and other assets. Available.
+  </Card>
+  <Card title="Convert currencies" icon="arrow-right-arrow-left" href="/services/currency-conversion">
+    Planned. Not available yet.
+  </Card>
+</Columns>
+
+## Configure
+
+<Columns cols={2}>
+  <Card title="Configure routing" icon="route" href="/services/routing">
+    Choose a default provider for each currency or asset. Available.
+  </Card>
+  <Card title="Manage provider connections" icon="plug" href="/services/provider-connections">
+    Connect your provider accounts, or ask us for help opening one. Available.
+  </Card>
+</Columns>
+
+## Available and planned
+
+| Service | Status | Main endpoint |
+| --- | --- | --- |
+| Virtual accounts | Available | `POST /v1/pay-in-destinations` |
+| Collect payments (bank transfer, crypto) | Available | `GET /v1/transactions` |
+| Send money | Available | `POST /v1/transactions/payout` |
+| Verify bank accounts | Available | `POST /v1/verify/account` |
+| Crypto deposit addresses | Available | `POST /v1/pay-in-destinations` |
+| Routing defaults | Available | Set in the dashboard; applied to API requests |
+| Provider connections | Available | Set in the dashboard; `GET /v1/providers` |
+| Currency conversion | Planned | None yet |
+| Card payments and hosted checkout | Planned | None yet |
+| Refunds | Planned | None yet. Refund through your provider directly |
+
+<Note>
+Planned services aren't available through the API yet. We don't publish dates for them. To tell us what you need, email [hello@capisum.com](mailto:hello@capisum.com).
+</Note>
+
+## Check what your workspace can use
+
+Call `GET /v1/capabilities` with your API key. It lists each service by currency or asset, with the providers you've connected in that environment and whether a default provider is set. A service with no connected provider isn't usable yet. See [Manage provider connections](/services/provider-connections).
+
+```bash
+curl https://api.capisum.com/v1/capabilities \
+  -H "Authorization: Bearer cps_test_..."
+```
+
+## How every service works
+
+<Steps>
+  <Step title="Connect a provider account">
+    Connect an account you already have with a supported provider, or ask us to help you open one. See [Manage provider connections](/services/provider-connections).
+  </Step>
+  <Step title="Choose the provider for each request">
+    Set a default provider per currency or asset in the dashboard, or send `provider` in the request. See [Configure routing](/services/routing).
+  </Step>
+  <Step title="Call the service's endpoint">
+    Use your API key from the dashboard. Payouts need an `X-Idempotency-Key` header. See [Idempotency](/guides/idempotency).
+  </Step>
+  <Step title="Track the result">
+    Receive [webhooks](/guides/webhooks) as transactions change status, or look them up with `GET /v1/transactions/{id}`.
+  </Step>
+</Steps>

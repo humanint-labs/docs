@@ -26,7 +26,7 @@ A staging API key only reads and writes staging transactions. Create separate ke
 
 <Steps>
   <Step title="Connect a provider">
-    Open [Providers](https://app.capisum.com/providers) with the dashboard set to **Sandbox**. Connect at least one provider using its sandbox or test API credentials. If you use Paystack, [disable Transfer OTP](/guides/providers#disable-transfer-otp) first — the setting is account-wide and includes test.
+    Open [Providers](https://app.capisum.com/providers) with the dashboard set to **Sandbox**. Connect at least one provider using its sandbox or test API credentials. If you use Paystack, [disable Transfer OTP](/services/provider-connections#provider-requirements) first — the setting is account-wide and includes test.
   </Step>
   <Step title="Create a staging API key">
     Go to [API keys](https://app.capisum.com/api-keys) and create a key for **Sandbox**. Store it securely — the full key is shown once.
@@ -80,9 +80,9 @@ After a payout progresses, Capisum delivers events such as `payout.initiated` an
 
 Sandbox supports the same API helpers as production:
 
-- [`POST /v1/verify/account`](/guides/account-verification) — resolve NGN bank account names
-- [`GET /v1/providers/{slug}/balance`](/guides/account-verification) — read connected wallet balances
-- [`GET /v1/providers/{slug}/status`](/guides/providers) — check provider health
+- [`POST /v1/verify/account`](/services/verify-bank-accounts) — resolve NGN bank account names
+- [`GET /v1/providers/{slug}/balance`](/services/verify-bank-accounts) — read connected wallet balances
+- [`GET /v1/providers/{slug}/status`](/services/provider-connections) — check provider health
 
 ## Go live
 
@@ -91,7 +91,7 @@ When sandbox testing passes, switch to production:
 1. Connect providers with **live** credentials in the dashboard (**Live** environment).
 2. Create a **production** API key.
 3. Register your production webhook URL and store the new signing secret.
-4. Follow the [Payout integration](/guides/payouts) go-live checklist.
+4. Follow the [Payout integration](/services/send-money) go-live checklist.
 
 <Warning>
   Never use production API keys in client-side code, public repositories, or shared logs.

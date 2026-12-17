@@ -1,0 +1,431 @@
+---
+title: "Manage provider connections"
+sidebarTitle: "Provider connections"
+description: "Connect your own Fincra, Paystack, Flutterwave, PalmPay, Quidax and Bitnob accounts to Capisum, get help opening one, and check connections, health and balances from the API."
+keywords: ["providers", "provider connections", "connect provider", "bring your own provider", "Fincra", "Paystack", "Flutterwave", "PalmPay", "Quidax", "Bitnob", "webhook URL", "IP allowlist", "209.71.85.56", "Transfer OTP", "provider balance", "provider status", "capabilities"]
+icon: "plug"
+---
+
+Capisum works through payment provider accounts that you own. You connect each account in the dashboard under **Providers**, separately for staging and production, and Capisum sends your API requests to it. From the API, [`GET /v1/providers`](/api-reference) lists the providers you can connect and whether each is connected, [`GET /v1/capabilities`](/api-reference) lists what your connected providers let you do, and [`GET /v1/providers/{slug}/status`](/api-reference) and [`GET /v1/providers/{slug}/balance`](/api-reference) report on one connected provider.
+
+Capisum is software, not a bank. Each provider approves your business, runs its own compliance checks, issues your credentials, holds your funds and settles them. The account stays in your business's name and you keep direct access to it.
+
+## Availability
+
+| Capability | Status |
+| --- | --- |
+| Connect your own accounts with Fincra, Paystack, Flutterwave, PalmPay, Quidax and Bitnob | Available |
+| Separate connections for staging and production | Available |
+| Connection test before saving, and a per-connection provider webhook URL | Available |
+| Help opening a provider account (manual, by email) | Available |
+| Provider catalog with `connected` flag (`GET /v1/providers`) | Available |
+| Service discovery (`GET /v1/capabilities`) | Available |
+| Provider health (`GET /v1/providers/{slug}/status`) and balances (`GET /v1/providers/{slug}/balance`) | Available |
+| Opening provider accounts on your behalf through provider APIs | Planned |
+
+<Note>
+  **Planned:** today a Capisum team member guides you through each provider's own application by email. Capisum doesn't submit applications through provider APIs and can't approve an account for you.
+</Note>
+
+## Providers and countries
+
+| Provider | Slug | Payouts | Virtual Accounts | Crypto deposit addresses | Account verification | Balance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fincra | `fincra` | NGN bank; GHS and KES bank and mobile money | NGN, GHS, KES permanent; NGN temporary | — | Yes | Yes |
+| Paystack | `paystack` | NGN bank; GHS bank and mobile money; KES mobile money | NGN permanent and temporary | — | Yes | Yes |
+| Flutterwave | `flutterwave` | NGN bank | NGN permanent and temporary | — | Yes | Yes |
+| PalmPay | `palmpay` | NGN bank | NGN permanent and temporary | — | Yes | Yes |
+| Quidax | `quidax` | NGN bank; crypto USDT, USDC, BTC, ETH, SOL, XLM | — | USDT, USDC, BTC, ETH, SOL, XLM | Yes | Yes |
+| Bitnob | `bitnob` | Not enabled | — | BTC, USDT, USDC | No | Yes |
+
+<Info>
+  Flutterwave payouts through Capisum support NGN only. Use Fincra or Paystack for GHS and KES payouts.
+</Info>
+
+Refunds aren't available for any provider. See each service page for corridor details: [Send money](/services/send-money), [Virtual accounts](/services/virtual-accounts), [Crypto payments](/services/crypto-payments) and [Verify bank accounts](/services/verify-bank-accounts).
+
+## Before you start
+
+- An active account with the provider, in your business's name, with the products you need enabled. If you don't have one, see [Get help opening an account](#get-help-opening-an-account).
+- Test or sandbox credentials for **Staging**, and live credentials for **Production**.
+- The admin or developer role in your Capisum workspace. Viewers can see connections but can't change them.
+- A Capisum API key for the same environment, to check the connection from the API. Keys that start with `cps_test_` use staging connections, and keys that start with `cps_live_` use production connections.
+
+## Provider requirements
+
+The connect form in the dashboard lists the exact fields for each provider. Capisum encrypts secrets at rest and never shows them again.
+
+| Provider | Credentials | Webhook signing |
+| --- | --- | --- |
+| Fincra | Business ID, secret key, public key | Webhook encryption key (optional) |
+| Paystack | Secret key (`sk_test_…` or `sk_live_…`) | Signed with your secret key, no separate secret |
+| Flutterwave | v3 public key, secret key, encryption key | Secret hash you set in Flutterwave (optional in Capisum, recommended) |
+| PalmPay | Merchant ID, App ID, RSA private key (base64) | PalmPay platform public key (base64) |
+| Quidax | APIKey from Core API management (not the SecretKey) | Webhook signing secret (optional) |
+| Bitnob | Client ID, secret key | Signed with your secret key, no separate secret |
+
+<AccordionGroup>
+  <Accordion title="Fincra">
+    - Add Capisum's outbound IP `209.71.85.56` to your Fincra IP allowlist **before** you create API keys. Fincra has three IP fields. The dashboard asks you to confirm this before it connects Fincra.
+    - In Fincra's developer settings, paste your Capisum webhook URL and enable payout and collection (virtual account) notifications for the matching environment.
+    - For temporary Virtual Accounts, ask Fincra to enable Pay with Transfer on your business. NGN destinations need `metadata.bvn`.
+  </Accordion>
+  <Accordion title="Paystack">
+    - **Disable Transfer OTP.** Payouts don't work while it's on. In the [Paystack Dashboard](https://dashboard.paystack.com), open **Settings → Preferences**, and under **Transfers** uncheck **Transfer OTP confirmation**. The setting applies to your whole Paystack account, test mode included.
+    - Under **Settings → API Keys & Webhooks**, add your Capisum webhook URL. Capisum relies on `transfer.success`, `transfer.failed` and `transfer.reversed`.
+    - For temporary Virtual Accounts, ask Paystack to enable Pay with Transfer on your business.
+    - Capisum stores Paystack transfer recipients per connection and reuses them, so repeat payouts don't create duplicate beneficiaries.
+  </Accordion>
+  <Accordion title="Flutterwave">
+    - Use Test mode keys for staging and Live mode keys for production.
+    - Add `209.71.85.56` to your Flutterwave IP whitelist.
+    - Enable transfers on your Flutterwave account before sending payouts.
+    - Under **Settings → Webhooks**, paste your Capisum webhook URL, set a secret hash, and enter the same secret hash in Capisum.
+
+    Full steps: [Flutterwave](/guides/flutterwave).
+  </Accordion>
+  <Accordion title="PalmPay">
+    - Generate an RSA key pair locally with OpenSSL. Upload the public key to PalmPay, and paste the private key into Capisum as base64.
+    - Copy PalmPay's platform public key from the Open API developer settings into Capisum, for webhook verification.
+    - For production only, add `209.71.85.56` to your PalmPay live IP allowlist. The dashboard asks you to confirm this.
+    - Payout callbacks need no setup, because Capisum sends its webhook URL on every payout. For permanent Virtual Accounts, set the virtual account notify URL in the PalmPay portal to your Capisum PalmPay webhook URL.
+
+    Full steps: [PalmPay](/guides/palmpay).
+  </Accordion>
+  <Accordion title="Quidax">
+    - In Quidax, open Core API management and copy the **APIKey** into Capisum. Don't use the SecretKey.
+    - Add your Capisum webhook URL and enable deposit and withdraw events. Copy the webhook signing secret into Capisum if Quidax shows one.
+    - Crypto amounts use 8-decimal minor units, and NGN uses 2.
+  </Accordion>
+  <Accordion title="Bitnob">
+    - Set the Bitnob webhook URL to your Capisum webhook URL. Capisum handles `deposit.success`, `transfer.success`, `transfer.failed`, `payouts.initialized`, `payouts.processing`, `payouts.withdrawal.success` and `payouts.withdrawal.expired`. It ignores the deprecated `payout.transfer.*` events.
+    - Customer deposit addresses are tagged with a Bitnob customer for attribution. Deposits still credit your company Bitnob balance.
+  </Accordion>
+</AccordionGroup>
+
+See [Getting your provider accounts](/guides/provider-onboarding) for everything to prepare before you apply.
+
+## Make a request
+
+### Connect an account in the dashboard
+
+<Steps>
+  <Step title="Pick the environment">
+    In the [dashboard](https://app.capisum.com), switch the environment to **Staging** or **Production**. Each environment has its own connection and its own credentials.
+  </Step>
+  <Step title="Open the connect form">
+    Open **Providers** and select **Connect** next to the provider. You can also start from **Overview → Get started**: choose your services, then select **I have an account** next to a provider.
+  </Step>
+  <Step title="Enter your credentials">
+    Fill in the fields for the provider. For Fincra (both environments) and PalmPay (production), confirm that you added `209.71.85.56` to the provider's IP allowlist.
+  </Step>
+  <Step title="Test and connect">
+    Capisum tests the credentials against the provider before it saves them. If the test fails, the form shows the provider's message and nothing is saved.
+  </Step>
+  <Step title="Add the webhook URL at the provider">
+    After connecting, the dashboard shows a webhook URL unique to this connection, in the form `https://capisum.com/webhooks/{provider}/{credentialId}`. Paste it into the provider's webhook settings. Staging and production connections have different URLs.
+  </Step>
+</Steps>
+
+Later, open the provider's page and use **Update credentials**, **Test connection** or **Disconnect**. If a [routing default](/services/routing) points at a provider you disconnect, requests that use it fail with `PROVIDER_NOT_CONNECTED` until you reconnect it or change the default.
+
+### Get help opening an account
+
+If you don't have an account with a provider that covers what you need, ask Capisum for help. Help is manual, by email.
+
+<Steps>
+  <Step title="Choose your services">
+    Open **Overview**. Under **Get started**, choose what you want to do: payouts, account verification, virtual accounts or crypto deposit addresses, and optionally the currencies and assets. Capisum lists the providers that cover each one and marks the ones you've connected.
+  </Step>
+  <Step title="Send a request">
+    Next to a provider, select **Help me get one**. If you aren't sure which provider fits, select **Ask us for help** at the bottom of the panel instead. In **Get help opening a provider account**, tell us your services, currencies, any providers you're interested in, your business details and how to reach you, then select **Send request**.
+  </Step>
+  <Step title="Apply with the provider">
+    Our team replies by email and guides you through the provider's own application. The request shows under **Onboarding help requests** with its status: **Requested**, **In progress**, **Completed** or **Cancelled**. You can cancel an open request.
+  </Step>
+  <Step title="Connect the account yourself">
+    The provider reviews and approves your business and opens the account in your business's name. When it gives you credentials, connect them as described above.
+  </Step>
+</Steps>
+
+You can also email [hello@capisum.com](mailto:hello@capisum.com).
+
+### List providers
+
+`GET /v1/providers` returns every provider you can connect, what each supports, and `connected`: whether your workspace has it connected in the API key's environment.
+
+```bash
+curl https://api.capisum.com/v1/providers \
+  -H "Authorization: Bearer cps_test_..."
+```
+
+```json
+{
+  "data": [
+    {
+      "id": "provider_fincra",
+      "slug": "fincra",
+      "name": "Fincra",
+      "status": "available",
+      "configurable": true,
+      "capabilities": {
+        "payin": true,
+        "payout": true,
+        "balance": true,
+        "account_resolution": true,
+        "onramp": false,
+        "offramp": false,
+        "conversion": false
+      },
+      "supported_currencies": ["NGN", "GHS", "KES"],
+      "supported_destinations": ["bank_account"],
+      "connected": false
+    },
+    {
+      "id": "provider_palmpay",
+      "slug": "palmpay",
+      "name": "PalmPay",
+      "status": "available",
+      "configurable": true,
+      "capabilities": {
+        "payin": true,
+        "payout": true,
+        "balance": true,
+        "account_resolution": true,
+        "onramp": false,
+        "offramp": false,
+        "conversion": false
+      },
+      "supported_currencies": ["NGN"],
+      "supported_destinations": ["bank_account"],
+      "connected": false
+    },
+    {
+      "id": "provider_paystack",
+      "slug": "paystack",
+      "name": "Paystack",
+      "status": "available",
+      "configurable": true,
+      "capabilities": {
+        "payin": true,
+        "payout": true,
+        "balance": true,
+        "account_resolution": true,
+        "onramp": false,
+        "offramp": false,
+        "conversion": false
+      },
+      "supported_currencies": ["NGN", "GHS"],
+      "supported_destinations": ["bank_account"],
+      "connected": true
+    },
+    {
+      "id": "provider_flutterwave",
+      "slug": "flutterwave",
+      "name": "Flutterwave",
+      "status": "available",
+      "configurable": true,
+      "capabilities": {
+        "payin": true,
+        "payout": true,
+        "balance": true,
+        "account_resolution": true,
+        "onramp": false,
+        "offramp": false,
+        "conversion": false
+      },
+      "supported_currencies": ["NGN", "GHS", "KES"],
+      "supported_destinations": ["bank_account"],
+      "connected": false
+    },
+    {
+      "id": "provider_quidax",
+      "slug": "quidax",
+      "name": "Quidax",
+      "status": "available",
+      "configurable": true,
+      "capabilities": {
+        "payin": true,
+        "payout": true,
+        "balance": true,
+        "account_resolution": true,
+        "onramp": false,
+        "offramp": false,
+        "conversion": false
+      },
+      "supported_currencies": ["NGN", "USDT", "USDC", "BTC", "ETH", "SOL", "XLM"],
+      "supported_destinations": ["bank_account", "crypto_wallet"],
+      "connected": true
+    },
+    {
+      "id": "provider_bitnob",
+      "slug": "bitnob",
+      "name": "Bitnob",
+      "status": "available",
+      "configurable": true,
+      "capabilities": {
+        "payin": true,
+        "payout": false,
+        "balance": true,
+        "account_resolution": true,
+        "onramp": false,
+        "offramp": false,
+        "conversion": false
+      },
+      "supported_currencies": ["BTC", "USDC", "USDT"],
+      "supported_destinations": [],
+      "connected": false
+    }
+  ],
+  "meta": {
+    "request_id": "req_7f3c9a1e",
+    "timestamp": "2026-12-17T09:30:00.000Z",
+    "pagination": {
+      "limit": 20,
+      "has_more": false,
+      "next_cursor": null,
+      "prev_cursor": "provider_fincra"
+    }
+  }
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `slug` | The value to send as `provider` in requests |
+| `capabilities` | What the provider supports on Capisum. `onramp`, `offramp` and `conversion` are `false` for every provider today. |
+| `supported_currencies` | Bank payout currencies and crypto payout assets for payout providers, or collection assets for pay-in-only providers such as Bitnob |
+| `supported_destinations` | Payout destination types. Mobile money rails aren't listed here. Use [`GET /v1/payouts/capabilities`](/api-reference) for full rail detail. |
+| `connected` | `true` when the provider is connected in the API key's environment |
+
+### List what you can do
+
+`GET /v1/capabilities` lists, per service and currency, the connected providers that support it and your routing default. See [Configure routing](/services/routing#check-whats-routable) for the response.
+
+### Check a provider's health
+
+`GET /v1/providers/{slug}/status` returns the latest health snapshot for a connected provider.
+
+```bash
+curl https://api.capisum.com/v1/providers/paystack/status \
+  -H "Authorization: Bearer cps_test_..."
+```
+
+```json
+{
+  "data": {
+    "status": "live",
+    "success_rate": 98.5,
+    "latency_p50_ms": 420,
+    "latency_p95_ms": 1310,
+    "request_count": 200,
+    "errorCount": 3,
+    "recorded_at": "2026-12-17T09:25:00.000Z"
+  },
+  "meta": {
+    "request_id": "req_2b8d4f6a",
+    "timestamp": "2026-12-17T09:30:00.000Z"
+  }
+}
+```
+
+`status` is `live`, `degraded`, `down` or `unknown`. `success_rate` is a percentage. Until Capisum has recorded a snapshot, `status` is `unknown` and every other field is `null`.
+
+### Check a provider's balance
+
+`GET /v1/providers/{slug}/balance` returns the available balance in your account at a connected provider. Add `?currency=` to choose a wallet (for example `NGN`, `USDT` or `BTC`). Without it, you get the provider's default wallet.
+
+```bash
+curl "https://api.capisum.com/v1/providers/quidax/balance?currency=USDT" \
+  -H "Authorization: Bearer cps_test_..."
+```
+
+```json
+{
+  "data": {
+    "provider": "quidax",
+    "currency": "USDT",
+    "available": 2500000000
+  },
+  "meta": {
+    "request_id": "req_5c1e9b3d",
+    "timestamp": "2026-12-17T09:30:00.000Z"
+  }
+}
+```
+
+Amounts are in minor units: `2500000000` is 25 USDT (8 decimals), and `500000` in NGN is ₦5,000.00. `ledger` appears when the provider reports it.
+
+To get every wallet at once, call `GET /v1/providers/{slug}/balances`:
+
+```json
+{
+  "data": {
+    "provider": "paystack",
+    "wallets": [
+      { "currency": "NGN", "available": 1250000000 }
+    ],
+    "refreshed_at": "2026-12-17T09:30:00.000Z"
+  },
+  "meta": {
+    "request_id": "req_9a4f2c7e",
+    "timestamp": "2026-12-17T09:30:00.000Z"
+  }
+}
+```
+
+Balance and status calls have no routing default. The provider in the path must be connected in the API key's environment.
+
+## Lifecycle
+
+A provider connection moves through these states, per environment:
+
+| State | What it means | API effect |
+| --- | --- | --- |
+| Not connected | No credentials for this environment | `connected: false` in `GET /v1/providers`. Requests that resolve to it fail with `PROVIDER_NOT_CONNECTED`. |
+| Connected | Credentials passed the connection test and are saved | `connected: true`. The provider appears in `GET /v1/capabilities` and can be a routing default. |
+| Disconnected | You disconnected it in the dashboard | Same as not connected. Existing transactions keep their history, and routing defaults that point at it fail rather than fall back. |
+
+Connecting a provider in staging doesn't connect it in production. If you call the API with a key from one environment and the provider is only connected in the other, `PROVIDER_NOT_CONNECTED` includes `connected_in` in `details`.
+
+Health snapshots move between `live`, `degraded` and `down` as Capisum records results for the connection. Health is informational: Capisum doesn't change routing based on it.
+
+## Errors
+
+| Code | HTTP | When it happens | What to do |
+| --- | --- | --- | --- |
+| `PROVIDER_NOT_CONNECTED` | 400 | The provider isn't connected in the API key's environment | Connect it in that environment, or use a key from the environment where it's connected |
+| `VALIDATION_ERROR` | 400 | Unknown provider slug, or an invalid query | Use a slug from `GET /v1/providers` |
+| `UNSUPPORTED_OPERATION` | 400 | The provider doesn't support the operation, such as balance or account verification | Use a provider whose `capabilities` include it |
+| `PROVIDER_IP_NOT_WHITELISTED` | 400 or 502 | The provider rejected Capisum's IP | Add `209.71.85.56` to the provider's IP allowlist |
+| `PROVIDER_ERROR` | 400 or 502 | The provider rejected the call or returned an error, for example invalid or revoked credentials | Check the provider account and update the credentials in the dashboard |
+| `PROVIDER_TIMEOUT` | 502 | The provider didn't answer in time | Retry later |
+| `RATE_LIMIT_EXCEEDED` | 429 | The provider or Capisum rate-limited the request | Back off and retry |
+
+See [Errors](/guides/errors) for the error shape.
+
+## Webhooks
+
+There are two kinds of webhook to set up:
+
+- **Provider to Capisum.** Paste the webhook URL shown for each connection into the provider's dashboard, as described in [Provider requirements](#provider-requirements). Capisum uses these events to update payouts and record deposits. Without them, status updates rely on Capisum re-checking with the provider.
+- **Capisum to you.** Capisum sends `payout.*` and `transaction.*` events to your endpoint. Each one carries the transaction with its `provider`. See [Webhooks](/guides/webhooks).
+
+Connecting, updating or disconnecting a provider doesn't send a webhook.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Configure routing" icon="route" href="/services/routing">
+    Set a default provider per currency or asset.
+  </Card>
+  <Card title="Getting your provider accounts" icon="handshake" href="/guides/provider-onboarding">
+    What each provider needs before you connect it.
+  </Card>
+  <Card title="Send money" icon="money-bill-transfer" href="/services/send-money">
+    Send your first payout through a connected provider.
+  </Card>
+  <Card title="Sandbox" icon="flask" href="/guides/sandbox">
+    Test with staging credentials before going live.
+  </Card>
+</Columns>

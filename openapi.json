@@ -211,7 +211,7 @@
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "description": "Returns the latest health snapshot for a provider in the API key's environment. If no health data exists, returns `{ \"status\": \"unknown\" }`.",
+        "description": "Returns the latest health snapshot for a provider in the API key's environment. If no health data exists, `status` is `unknown` and every other field is `null`.",
         "security": [
           {
             "apiKeyAuth": []
@@ -258,7 +258,7 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Returns the available balance for a connected provider in the API key's environment. Amounts are in minor units (for example, `500000` = ₦5,000.00 in NGN; Quidax crypto uses 8 decimals). Supported for `fincra`, `paystack`, `flutterwave`, `palmpay`, and `quidax`.",
+        "description": "Returns the available balance for a connected provider in the API key's environment. Amounts are in minor units (for example, `500000` = ₦5,000.00 in NGN; Quidax crypto uses 8 decimals). Supported for `fincra`, `paystack`, `flutterwave`, `palmpay`, `quidax` and `bitnob`.",
         "security": [
           {
             "apiKeyAuth": []
@@ -283,6 +283,53 @@
               "maxLength": 10
             },
             "description": "Optional currency or asset filter (e.g. NGN, USDT, BTC)."
+          }
+        ]
+      }
+    },
+    "/v1/providers/{slug}/balances": {
+      "get": {
+        "tags": [
+          "Providers"
+        ],
+        "summary": "List provider wallet balances",
+        "operationId": "get_v1_providers_slug_balances",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderBalancesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "$ref": "#/components/responses/ProviderError"
+          }
+        },
+        "description": "Returns every wallet balance the connected provider reports in the API key's environment, sorted by currency. Amounts are in minor units. `pending` and `ledger` appear only when the provider exposes them.",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "fincra"
+            }
           }
         ]
       }
@@ -586,7 +633,7 @@
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "description": "List transactions for your organization. Results are cursor-paginated.",
+        "description": "List transactions in your API key's environment. Results are cursor-paginated.",
         "security": [
           {
             "apiKeyAuth": []
@@ -697,7 +744,8 @@
                 "staging",
                 "production"
               ]
-            }
+            },
+            "description": "Optional. Must match your API key's environment; any other value returns `400 VALIDATION_ERROR`. Leave it out to list the key's environment."
           }
         ]
       }
@@ -815,7 +863,57 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Poll the upstream provider for the latest status and update the transaction record.",
+        "description": "Poll the upstream provider for the latest status and update the transaction record. Only transactions in your API key's environment are found.",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/transactions/{id}/retry": {
+      "post": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Retry payout in review",
+        "operationId": "post_v1_transactions_id_retry",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "502": {
+            "$ref": "#/components/responses/ProviderError"
+          }
+        },
+        "description": "Send a payout in `manual_review` again through the same provider, under a new provider reference. Only payouts in `manual_review` can be retried. The call fails with `409 INVALID_STATUS_TRANSITION` when the payout is in another status, when a provider attempt is still active or succeeded, or when the last failed attempt is still inside the provider's settle window (retry later). Capisum re-checks the last attempt with the provider before it sends.",
         "security": [
           {
             "apiKeyAuth": []
@@ -1585,27 +1683,27 @@
             "type": "string",
             "example": "healthy"
           },
-          "successRate": {
+          "success_rate": {
             "type": "number",
             "nullable": true
           },
-          "latencyP50Ms": {
+          "latency_p50_ms": {
             "type": "integer",
             "nullable": true
           },
-          "latencyP95Ms": {
+          "latency_p95_ms": {
             "type": "integer",
             "nullable": true
           },
-          "requestCount": {
+          "request_count": {
             "type": "integer",
             "nullable": true
           },
-          "errorCount": {
+          "error_count": {
             "type": "integer",
             "nullable": true
           },
-          "recordedAt": {
+          "recorded_at": {
             "type": "string",
             "format": "date-time",
             "nullable": true
@@ -1753,6 +1851,73 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ProviderBalanceResult"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ResponseMeta"
+          }
+        }
+      },
+      "ProviderWalletBalance": {
+        "type": "object",
+        "required": [
+          "currency",
+          "available"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "example": "NGN"
+          },
+          "available": {
+            "type": "integer",
+            "description": "Spendable balance in minor units.",
+            "example": 500000
+          },
+          "pending": {
+            "type": "integer",
+            "description": "Pending balance in minor units, when exposed.",
+            "example": 0
+          },
+          "ledger": {
+            "type": "integer",
+            "description": "Total wallet balance in minor units, when exposed.",
+            "example": 525000
+          }
+        }
+      },
+      "ProviderBalancesResult": {
+        "type": "object",
+        "required": [
+          "provider",
+          "wallets",
+          "refreshed_at"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "example": "quidax"
+          },
+          "wallets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderWalletBalance"
+            }
+          },
+          "refreshed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProviderBalancesResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProviderBalancesResult"
           },
           "meta": {
             "$ref": "#/components/schemas/ResponseMeta"

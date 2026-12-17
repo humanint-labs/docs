@@ -15,20 +15,25 @@ Capisum returns structured JSON errors with a consistent shape. Successful respo
   "error": {
     "code": "VALIDATION_ERROR",
     "message": "Request validation failed",
+    "type": "validation_error",
     "retryable": false,
-    "request_id": "req_01h2example",
     "details": {}
+  },
+  "meta": {
+    "request_id": "req_01h2example",
+    "timestamp": "2026-12-17T10:15:00.000Z"
   }
 }
 ```
 
 | Field | Description |
 | --- | --- |
-| `code` | Machine-readable error code |
-| `message` | Human-readable description |
-| `retryable` | Whether retrying the same request may succeed |
-| `request_id` | Request ID for support — also sent as `x-request-id` |
-| `details` | Optional structured context (validation issues, provider payload) |
+| `error.code` | Machine-readable error code |
+| `error.message` | Human-readable description |
+| `error.type` | Error category: `validation_error`, `authentication_error`, `authorization_error`, `not_found_error`, `conflict_error`, `provider_error`, `rate_limit_error` or `api_error` |
+| `error.retryable` | Whether retrying the same request may succeed |
+| `error.details` | Optional structured context (validation issues, provider payload) |
+| `meta.request_id` | Request ID for support, also sent as the `x-request-id` header |
 
 Response headers may also include:
 
@@ -39,13 +44,13 @@ Response headers may also include:
 
 | Status | Typical codes |
 | --- | --- |
-| 400 | `VALIDATION_ERROR`, `INVALID_REQUEST`, `MISSING_IDEMPOTENCY_KEY`, `PAYOUT_RAIL_REQUIRED` |
+| 400 | `VALIDATION_ERROR`, `INVALID_REQUEST`, `PAYOUT_RAIL_REQUIRED`, `PROVIDER_NOT_CONNECTED`, `PROVIDER_ERROR` (when the provider rejected the request) |
 | 401 | `UNAUTHORIZED` |
 | 403 | `FORBIDDEN` |
-| 404 | `NOT_FOUND`, `TRANSACTION_NOT_FOUND`, `PROVIDER_NOT_CONNECTED`, `NO_ROUTE_FOUND` |
+| 404 | `NOT_FOUND`, `TRANSACTION_NOT_FOUND`, `NO_ROUTE_FOUND` |
 | 409 | `CONFLICT`, `ALREADY_EXISTS` |
 | 429 | `RATE_LIMIT_EXCEEDED` |
-| 502 | `PROVIDER_ERROR`, `PROVIDER_TIMEOUT` |
+| 502 | `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `PROVIDER_ERROR` (when the provider returned a server error) |
 | 503 | `SERVICE_UNAVAILABLE` |
 | 500 | `INTERNAL_ERROR` |
 | 501 | `NOT_IMPLEMENTED` |
@@ -60,7 +65,7 @@ Response headers may also include:
 | `INVALID_STATUS_TRANSITION` | Retry requested while payout is still in flight | No — poll or verify first |
 | `TRANSACTION_NOT_FOUND` | Unknown transaction ID or reference | No |
 | `PROVIDER_NOT_CONNECTED` | The selected provider (your dashboard default or the request `provider`) isn't connected for this environment | No — connect it in the dashboard or change the default |
-| `NO_ROUTE_FOUND` | No dashboard default for this payment type and currency, and no `provider` in the request | No — set a default in the dashboard or pass `provider` ([how Capisum picks the provider](/guides/providers#how-capisum-picks-the-provider)) |
+| `NO_ROUTE_FOUND` | No dashboard default for this payment type and currency, and no `provider` in the request | No — set a default in the dashboard or pass `provider` ([how Capisum picks the provider](/services/routing)) |
 | `PROVIDER_TIMEOUT` | Upstream provider timed out | Yes — retry verify or use idempotency |
 | `PROVIDER_ERROR` | Provider rejected the request | Depends on `retryable` field |
 | `PROVIDER_IP_NOT_WHITELISTED` | Provider blocked Capisum egress IP | No — whitelist Capisum static outbound IPs (see [Flutterwave](/guides/flutterwave) or [PalmPay](/guides/palmpay)) |
@@ -76,8 +81,8 @@ Zod validation failures return `VALIDATION_ERROR` with a `details` object:
   "error": {
     "code": "VALIDATION_ERROR",
     "message": "Request validation failed",
+    "type": "validation_error",
     "retryable": false,
-    "request_id": "req_01h2example",
     "details": {
       "fieldErrors": {
         "reference": ["reference must be 16–50 characters and contain only lowercase letters, digits, underscores, or hyphens"],
@@ -85,7 +90,8 @@ Zod validation failures return `VALIDATION_ERROR` with a `details` object:
       },
       "formErrors": []
     }
-  }
+  },
+  "meta": { "request_id": "req_01h2example", "timestamp": "2026-12-17T10:15:00.000Z" }
 }
 ```
 
@@ -94,6 +100,6 @@ Zod validation failures return `VALIDATION_ERROR` with a `details` object:
 1. Check the `retryable` field in the error body
 2. For payout creation, always reuse the same `X-Idempotency-Key` when retrying
 3. For status checks, call `POST /v1/transactions/{id}/verify` instead of creating a new payout
-4. Include `request_id` when contacting [support](mailto:support@capisum.com)
+4. Include `meta.request_id` when contacting [support](mailto:support@capisum.com)
 
 For provider timeouts, retry with the same idempotency key or poll `POST /v1/transactions/{id}/verify`.

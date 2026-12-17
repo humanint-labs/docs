@@ -1,0 +1,345 @@
+---
+title: "Create virtual accounts"
+sidebarTitle: "Virtual accounts"
+description: "Issue permanent or temporary bank accounts to your customers through the providers you connect, and get a pay_in transaction for every transfer they receive."
+keywords: ["virtual account", "Virtual Accounts", "pay-in destination", "customer", "permanent account", "temporary account", "dynamic account", "NGN", "GHS", "KES", "BVN", "NIN", "Fincra", "Flutterwave", "Paystack", "PalmPay"]
+icon: "building-columns"
+---
+
+Virtual Accounts give each of your customers bank details they can transfer money into. You create a customer with [`POST /v1/customers`](/api-reference), then a `bank_account` destination for that customer with [`POST /v1/pay-in-destinations`](/api-reference). The account is issued by a provider you connected (Fincra, Flutterwave, Paystack or PalmPay), the money lands in **your** account with that provider, and Capisum records each transfer as a `pay_in` transaction. What happens after the money arrives is covered in [Collect payments](/services/collect-payments).
+
+## Availability
+
+| Capability | Status |
+| --- | --- |
+| Customers (`POST/GET /v1/customers`, `GET /v1/customers/{id}`) | Available |
+| Permanent Virtual Accounts (reusable, any amount) | Available: Fincra (NGN, GHS, KES), Flutterwave, Paystack and PalmPay (NGN) |
+| Temporary Virtual Accounts (one payment of a set amount, expires) | Available: Fincra, Flutterwave, Paystack and PalmPay (NGN only) |
+| List and fetch destinations (`GET /v1/pay-in-destinations`, `/{id}`) | Available |
+| Crypto deposit addresses (`type: crypto_address`) | Available, see [Crypto payments](/services/crypto-payments) |
+| USD, EUR and GBP Virtual Accounts | Not supported |
+
+<Note>
+  **Planned:** foreign-currency (USD, EUR, GBP) Virtual Accounts. Fincra's foreign-currency accounts need a document-based KYC flow that Capisum does not support yet, so requests for these currencies are rejected today.
+</Note>
+
+## Providers and countries
+
+| Provider | `provider` | Currencies | Permanent | Temporary |
+| --- | --- | --- | --- | --- |
+| Fincra | `fincra` | NGN (Nigeria), GHS (Ghana), KES (Kenya) | NGN, GHS, KES | NGN only |
+| Flutterwave | `flutterwave` | NGN (Nigeria) | Yes | Yes |
+| Paystack | `paystack` | NGN (Nigeria) | Yes | Yes |
+| PalmPay | `palmpay` | NGN (Nigeria) | Yes | Yes |
+
+All accounts use the `bank_transfer` rail. Call [`GET /v1/capabilities`](/api-reference) to see which currencies your connected providers can serve in the API key's environment.
+
+## Before you start
+
+- **A connected provider account.** Connect Fincra, Flutterwave, Paystack or PalmPay in the [dashboard](https://app.capisum.com) for the same environment as your API key (`cps_test_…` for sandbox, `cps_live_…` for live). The provider approves your business, runs its own checks and holds the funds. Capisum never holds money. See [Provider connections](/services/provider-connections).
+- **The provider's webhook pointed at Capisum.** Paste the Capisum webhook URL the dashboard shows into the provider's portal. Capisum learns about deposits from these provider webhooks.
+- **Your own webhook endpoint** in the dashboard, so you receive `transaction.settled` when money arrives. See [Webhooks](/guides/webhooks).
+- **A provider choice.** Set a Virtual Account default for the currency in the dashboard, or send `provider` on each request. See [How the provider is chosen](#how-the-provider-is-chosen).
+
+### How the provider is chosen
+
+Customers and destinations use the same Connect-only rules as every Capisum request. See [Routing](/services/routing).
+
+1. If the dashboard has a **Virtual Account default** for the currency, Capisum always uses it, even if you send a different `provider`. If that provider is not connected in this environment, the request fails with `PROVIDER_NOT_CONNECTED`.
+2. Otherwise Capisum uses the `provider` you send. It must be connected in this environment.
+3. Otherwise the request fails with `NO_ROUTE_FOUND`.
+
+There is no failover: a request only ever goes to the selected provider.
+
+Once a customer is linked to a provider, later requests for that customer reuse the link when you send neither `provider` nor `currency`.
+
+## Provider requirements
+
+Each provider has its own rules for who gets an account. Capisum checks them before calling the provider, so make sure the customer and request carry what the provider needs.
+
+| Provider | Permanent account needs | Temporary account notes |
+| --- | --- | --- |
+| Fincra | NGN: `metadata.bvn` (11 digits). GHS and KES: no BVN. Business customers need a `name`. Optional `metadata.channel` picks the issuing bank (for example `globus`, `wema`, `moniepoint`). | NGN only. Customer `email` required. Whole naira amounts (a multiple of 100 kobo). Fincra sets the expiry. |
+| Flutterwave | Customer `email`, plus `metadata.bvn` or `metadata.nin` (11 digits) | Customer `email` required. No BVN. |
+| Paystack | Customer `email` (required as soon as the customer is linked to Paystack). BVN only for some business categories, as Paystack decides. Optional `metadata.preferred_bank`: `wema-bank` (default) or `titan-paystack`. Test keys always issue from Paystack's test bank. | Customer `email` required. Expiry is kept between 15 minutes and 8 hours. `details.amount` can include Paystack's fee. |
+| PalmPay | Customer `name`, plus `metadata.bvn` or `metadata.nin` (11 digits). Business customers need `metadata.cac_number` starting with `RC` or `BN`. | At least ₦100 (`10000` kobo). Expiry is kept between 30 minutes and 24 hours. |
+
+Before you go live, also check these provider-side settings. See [Getting your provider accounts](/guides/provider-onboarding).
+
+- **Temporary accounts** must be switched on by the provider: ask Paystack and Fincra for **Pay with Transfer**, and PalmPay for **Pay with Bank Transfer**. Until they are, account creation fails.
+- **Fincra:** add `209.71.85.56` to your Fincra IP allowlist.
+- **Flutterwave:** add `209.71.85.56` to your IP allowlist and set the webhook secret hash. See [Flutterwave](/guides/flutterwave).
+- **PalmPay:** for permanent accounts, set the virtual account notify URL in the PalmPay portal to your Capisum PalmPay webhook URL. See [PalmPay](/guides/palmpay).
+
+<Info>
+  `bvn`, `nin`, `cac_number` and `rc_number` in `metadata` are used once to open the account. Capisum never stores or returns them.
+</Info>
+
+## Make a request
+
+<Steps>
+  <Step title="Create a customer">
+    [`POST /v1/customers`](/api-reference) creates a Capisum customer and links it to the pay-in provider. Send `currency` (so the Virtual Account default for that currency applies) or `provider`. Without either, the request fails with `NO_ROUTE_FOUND`.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/customers" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "type": "individual",
+        "name": "Ada Okafor",
+        "email": "ada@example.com",
+        "phone": "+2348012345678",
+        "country": "NG",
+        "currency": "NGN",
+        "reference": "customer-1042"
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+        "type": "individual",
+        "name": "Ada Okafor",
+        "email": "ada@example.com",
+        "phone": "+2348012345678",
+        "country": "NG",
+        "reference": "customer-1042",
+        "provider": "flutterwave",
+        "verification_status": "requires_action",
+        "verification_url": null,
+        "requirements": {
+          "can_create_destination": true,
+          "due": [],
+          "next_action": "none"
+        },
+        "metadata": {},
+        "environment": "staging",
+        "created_at": "2026-12-17T09:30:00.000Z",
+        "updated_at": "2026-12-17T09:30:00.000Z"
+      }
+    }
+    ```
+
+    | Field | Notes |
+    | --- | --- |
+    | `type` | `individual` (default) or `business` |
+    | `name` | Required. 1–200 characters. |
+    | `email` | Required in practice for Flutterwave and Paystack accounts, and for Fincra temporary accounts |
+    | `phone` | E.164, for example `+2348012345678` |
+    | `country` | ISO 3166-1 alpha-2 or alpha-3 |
+    | `currency`, `provider` | Pick the pay-in provider. The dashboard default for `currency` wins over `provider`. |
+    | `reference` | Your own ID, up to 100 characters. Sending a `reference` that already exists returns that customer, so retries are safe. |
+
+    Use the Capisum `id` (`cus_…`) everywhere. Provider customer IDs stay inside Capisum. `requirements.can_create_destination` tells you whether you can create a destination now. It is `true` for every current Virtual Account provider.
+  </Step>
+  <Step title="Create a Virtual Account">
+    [`POST /v1/pay-in-destinations`](/api-reference) with `type: "bank_account"`. Omit `amount` for a permanent account; send `amount` for a temporary one.
+
+    <Tabs>
+      <Tab title="Permanent">
+        ```bash
+        curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
+          -H "Authorization: Bearer cps_test_..." \
+          -H "Content-Type: application/json" \
+          -d '{
+            "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+            "type": "bank_account",
+            "currency": "NGN",
+            "provider": "flutterwave",
+            "metadata": { "bvn": "12345678901" }
+          }'
+        ```
+
+        ```json Response
+        {
+          "data": {
+            "id": "pid_8b7e6d5c4b3a2f1e0d9c8b",
+            "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+            "type": "bank_account",
+            "currency": "NGN",
+            "status": "active",
+            "reusable": true,
+            "provider": "flutterwave",
+            "details": {
+              "account_number": "7824822527",
+              "bank_name": "WEMA BANK",
+              "account_name": "Ada Okafor"
+            },
+            "rails": ["bank_transfer"],
+            "metadata": {},
+            "environment": "staging",
+            "created_at": "2026-12-17T09:31:00.000Z",
+            "updated_at": "2026-12-17T09:31:00.000Z"
+          }
+        }
+        ```
+      </Tab>
+      <Tab title="Temporary">
+        ```bash
+        curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
+          -H "Authorization: Bearer cps_test_..." \
+          -H "Content-Type: application/json" \
+          -d '{
+            "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+            "type": "bank_account",
+            "currency": "NGN",
+            "provider": "paystack",
+            "amount": 250000,
+            "expires_in": 3600
+          }'
+        ```
+
+        ```json Response
+        {
+          "data": {
+            "id": "pid_1a2b3c4d5e6f7a8b9c0d1e",
+            "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+            "type": "bank_account",
+            "currency": "NGN",
+            "status": "active",
+            "reusable": false,
+            "provider": "paystack",
+            "details": {
+              "account_number": "1260279736",
+              "account_name": "PAYSTACK CHECKOUT",
+              "bank_name": "Test Bank",
+              "amount": "250000",
+              "expires_at": "2026-12-17T10:32:00.000Z"
+            },
+            "rails": ["bank_transfer"],
+            "metadata": {},
+            "environment": "staging",
+            "created_at": "2026-12-17T09:32:00.000Z",
+            "updated_at": "2026-12-17T09:32:00.000Z"
+          }
+        }
+        ```
+      </Tab>
+    </Tabs>
+
+    | Field | Notes |
+    | --- | --- |
+    | `customer_id` | Required. The `cus_…` ID from step 1. |
+    | `type` | `bank_account` for a Virtual Account (`crypto_address` is covered in [Crypto payments](/services/crypto-payments)) |
+    | `currency` | Required. See [Providers and countries](#providers-and-countries). |
+    | `provider` | Optional when a Virtual Account default exists for `currency` |
+    | `amount` | Temporary accounts only. The exact amount to collect, in minor units (kobo). Positive integer. |
+    | `expires_in` | Temporary accounts only, in seconds. Default `3600`, minimum `60`. Requires `amount`. Providers keep it within their own limits. |
+    | `metadata` | Provider inputs such as `bvn`, `nin`, `cac_number`, `channel`, `preferred_bank`, plus your own keys. Identity numbers are never stored. |
+
+    Show the payer `details`: `account_number`, `bank_name` and `account_name` (and `bank_code` where the provider returns it). For a temporary account, ask them to send exactly `details.amount` before `details.expires_at`.
+  </Step>
+  <Step title="Wait for the transfer">
+    When the customer pays in, the provider notifies Capisum, Capisum confirms the deposit with the provider, records a `pay_in` transaction and sends you `transaction.settled`. See [Collect payments](/services/collect-payments).
+  </Step>
+</Steps>
+
+### Permanent and temporary accounts
+
+| | Permanent | Temporary |
+| --- | --- | --- |
+| Use it for | A customer's own account they pay into again and again | One payment of a set amount, such as an order or invoice |
+| Request | No `amount` | `amount` (minor units), optional `expires_in` |
+| Identity number | Usually (see [Provider requirements](#provider-requirements)) | Not needed |
+| `reusable` | `true` | `false` |
+| Extra `details` | — | `amount` (what the payer must send, minor units, as a string) and `expires_at` |
+| Reuse | Repeating the request for the same customer, provider, type and currency returns the existing active account | Every request creates a new account |
+
+Always read `details.expires_at` rather than computing it yourself: providers clamp or set the expiry. Providers that only issue permanent accounts reject `amount`.
+
+### List and fetch destinations
+
+- [`GET /v1/pay-in-destinations`](/api-reference) filters by `customer_id`, `type`, `currency`, `provider` and `status` (`pending`, `active`, `inactive`, `expired`), with cursor pagination (`limit`, `starting_after`, `ending_before`). See [Pagination](/guides/pagination).
+- [`GET /v1/pay-in-destinations/{id}`](/api-reference) returns one destination.
+- [`GET /v1/customers`](/api-reference) filters by `email`, `reference`, `type` and `verification_status`. [`GET /v1/customers/{id}`](/api-reference) returns one customer.
+
+All of them only return records from your API key's environment.
+
+### Customer verification
+
+The API also has [`POST /v1/customers/{id}/kyc`](/api-reference) and `PUT /v1/customers/{id}/kyc` for providers that verify customers themselves before issuing accounts. None of the current Virtual Account providers need it. If `POST /v1/pay-in-destinations` ever returns `"status": "verification_required"` instead of a destination, follow `requirements.next_action` (`submit_kyc`, `wait_for_review` or `complete_hosted_verification`) and poll `GET /v1/customers/{id}`.
+
+## Lifecycle
+
+A destination's `status` is one of:
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | Requested but not ready yet (mainly crypto addresses waiting for the provider to generate one) |
+| `active` | Ready to receive transfers |
+| `inactive` | The provider reports the account as disabled |
+| `expired` | The provider reports the temporary account as expired |
+
+Capisum sets the status from the provider's response when the account is created. It does not update a temporary account to `expired` on its own when `expires_at` passes, so treat `details.expires_at` as the deadline.
+
+Each transfer into an account becomes its own `pay_in` transaction with `pay_in_destination_id` and `customer_id` set. The transaction lifecycle is described in [Collect payments](/services/collect-payments#lifecycle).
+
+## Errors
+
+All errors use the standard [error shape](/guides/errors).
+
+| Code | HTTP | When | What to do |
+| --- | --- | --- | --- |
+| `VALIDATION_ERROR` | 400 | Invalid body (for example `expires_in` without `amount`, a bad `phone`, a missing `name`), or `amount` sent to a provider that only issues permanent accounts | Fix the field named in `message` or `details` |
+| `UNSUPPORTED_OPERATION` | 400 | The provider cannot issue Virtual Accounts | Use Fincra, Flutterwave, Paystack or PalmPay |
+| `NO_ROUTE_FOUND` | 404 | No Virtual Account default for the currency and no `provider` sent | Set a default in the dashboard or send `provider` |
+| `PROVIDER_NOT_CONNECTED` | 400 | The default or requested provider is not connected in this environment | Connect it, or use an API key for the environment where it is connected |
+| `NOT_FOUND` | 404 | Unknown `customer_id` or destination ID in this environment | Check the ID and the API key's environment |
+| `VALIDATION_ERROR` | 400 | A provider-specific check failed, for example missing `metadata.bvn`, missing customer `email`, or a temporary amount below the provider minimum | Fix the input named in `message`. See [Provider requirements](#provider-requirements) |
+| `UNSUPPORTED_CURRENCY` | 400 | The provider can't issue an account in this currency | Use a provider that supports the currency |
+| `PROVIDER_ERROR` | 400 or 502 | The provider rejected the request (400, for example Pay with Transfer isn't enabled) or failed on its side (502) | Read `message` and check the provider's settings. Retry a 502 later |
+| `PROVIDER_TIMEOUT` | 502 | The provider didn't answer in time | Retry later |
+
+## Webhooks
+
+Creating a customer or a Virtual Account does not send a webhook. You receive one when money arrives:
+
+| Event | When |
+| --- | --- |
+| `transaction.settled` | A transfer into the account is confirmed |
+| `transaction.failed` | The provider reports the deposit as failed |
+
+```json
+{
+  "event": "transaction.settled",
+  "transaction_id": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01",
+  "reference": "txn_5e4d3c2b1a0f9e8d7c6b5a",
+  "status": "settled",
+  "data": {
+    "type": "pay_in",
+    "amount": 250000,
+    "currency": "NGN",
+    "provider": "paystack",
+    "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+    "pay_in_destination_id": "pid_1a2b3c4d5e6f7a8b9c0d1e",
+    "deposit": {
+      "type": "bank_account",
+      "account_number": "1260279736",
+      "account_name": "PAYSTACK CHECKOUT",
+      "bank_name": "Test Bank",
+      "currency": "NGN"
+    }
+  }
+}
+```
+
+The payload is trimmed. See [Collect payments](/services/collect-payments#webhooks) and [Webhooks](/guides/webhooks) for the full shape and signature checks.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Collect payments" icon="hand-holding-dollar" href="/services/collect-payments">
+    Track deposits as `pay_in` transactions.
+  </Card>
+  <Card title="Crypto payments" icon="bitcoin" href="/services/crypto-payments">
+    Issue crypto deposit addresses with the same endpoint.
+  </Card>
+  <Card title="Routing" icon="route" href="/services/routing">
+    Set a default Virtual Account provider per currency.
+  </Card>
+  <Card title="Getting your provider accounts" icon="handshake" href="/guides/provider-onboarding">
+    What each provider needs before you go live.
+  </Card>
+</Columns>

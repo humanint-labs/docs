@@ -1,0 +1,372 @@
+---
+title: "Configure routing"
+sidebarTitle: "Routing"
+description: "Choose which connected provider handles each payout currency, virtual account currency and crypto asset, and see how Capisum resolves the provider for every request."
+keywords: ["routing", "default provider", "provider selection", "NO_ROUTE_FOUND", "PROVIDER_NOT_CONNECTED", "request provider", "capabilities", "routing snapshot", "failover", "circuit breaker"]
+icon: "route"
+---
+
+Routing decides which of your connected provider accounts handles a request. You set it up in the dashboard under **Routing**: one default provider per payout currency, per virtual account currency and per crypto asset. Requests that have no default name a provider with the `provider` field. Use [`GET /v1/capabilities`](/api-reference) to see what your workspace can route, and read the `routing` object on each transaction to see which provider was chosen and why.
+
+Routing is deliberately simple. A dashboard default always wins. Without a default, Capisum uses the request `provider`. Without either, the request fails. Capisum never picks a provider for you based on cost, success rate or health, and never moves a payment to another provider.
+
+## Availability
+
+| Capability | Status |
+| --- | --- |
+| Default provider per payout currency (fiat) | Available |
+| Default provider per virtual account currency | Available |
+| Default provider per crypto asset (deposit addresses and merchant wallet pay-ins) | Available |
+| Request-level `provider` when no default is set | Available |
+| Separate defaults for staging and production | Available |
+| Routing discovery with `GET /v1/capabilities` | Available |
+| `routing` snapshot on routed transactions | Available |
+| Defaults for crypto payouts, balance or status calls | Not offered: always send `provider` |
+| Automatic failover, backup providers, rule-based or smart routing | Not available |
+
+<Note>
+  Capisum has no automatic failover and no smart routing. A payment only ever goes to the one provider selected when it was created. If that provider is down, the payment waits or fails. It never moves to another provider.
+</Note>
+
+## Providers and countries
+
+You can set a default only for a provider that is connected in that environment and supports the currency or asset. This table shows what each provider can be the default for.
+
+| Provider | Payout default (fiat) | Virtual account default | Crypto wallet default |
+| --- | --- | --- | --- |
+| Fincra (`fincra`) | NGN, GHS, KES | NGN, GHS, KES | — |
+| Paystack (`paystack`) | NGN, GHS, KES | NGN | — |
+| Flutterwave (`flutterwave`) | NGN | NGN | — |
+| PalmPay (`palmpay`) | NGN | NGN | — |
+| Quidax (`quidax`) | NGN | — | USDT, USDC, BTC, ETH, SOL, XLM |
+| Bitnob (`bitnob`) | — (payouts not enabled) | — | BTC, USDT, USDC |
+
+Account verification has no default of its own. It follows the payout default for the same currency, so the provider that verifies an account is the provider that pays it.
+
+Crypto payouts (for example Quidax USDT to an external wallet) can't have a default. The **Payouts** section covers fiat currencies only, so send `provider` on every crypto payout.
+
+## Before you start
+
+- Connect at least one provider in the environment you're configuring. See [Manage provider connections](/services/provider-connections).
+- Make sure you know which environment your API key belongs to. Keys that start with `cps_test_` use **Staging** defaults and connections. Keys that start with `cps_live_` use **Production**.
+- To change defaults, you need the admin or developer role. Viewers can see defaults but can't change them.
+
+## Provider requirements
+
+Routing has no provider-specific setup of its own. A provider can only be a default once its connection works. That depends on the provider's own requirements, such as Paystack's Transfer OTP setting, the Fincra IP allowlist (`209.71.85.56`) or Flutterwave transfers being enabled. See [Provider requirements](/services/provider-connections#provider-requirements) and [Getting your provider accounts](/guides/provider-onboarding).
+
+## Make a request
+
+<Steps>
+  <Step title="Pick the environment">
+    In the [dashboard](https://app.capisum.com), switch the environment to **Staging** or **Production**. Defaults are stored per environment, and a staging default never affects production requests.
+  </Step>
+  <Step title="Add a default">
+    Open **Routing**. The page has three sections:
+
+    - **Payouts**: fiat payouts per currency. Account (NUBAN) verification uses the payout default for the same currency.
+    - **Virtual accounts**: fiat pay-ins through virtual accounts, per currency.
+    - **Crypto wallets**: crypto wallet addresses for pay-ins, per asset.
+
+    In a section, choose the currency or asset and a connected provider, then select **Add default**. Only currencies that a connected provider supports appear, and only providers that support the selected currency appear.
+  </Step>
+  <Step title="Change or clear it">
+    Edit a row to pick another provider, or select **Clear default**. After you clear it, requests in that currency use the `provider` in the request.
+  </Step>
+  <Step title="Check what the API sees">
+    Call `GET /v1/capabilities` with an API key from the same environment.
+  </Step>
+</Steps>
+
+### Check what's routable
+
+`GET /v1/capabilities` lists, for each service and currency or asset, the connected providers that support it and the default you set. The services are `payout`, `account_verification`, `virtual_account` and `crypto_address`.
+
+```bash
+curl https://api.capisum.com/v1/capabilities \
+  -H "Authorization: Bearer cps_test_..."
+```
+
+This workspace has Paystack and Quidax connected in staging, with Paystack as the NGN payout default. The response below is trimmed to the NGN and USDT entries.
+
+```json
+{
+  "data": {
+    "environment": "staging",
+    "services": [
+      {
+        "service": "payout",
+        "currency": "NGN",
+        "providers": [
+          { "slug": "paystack", "name": "Paystack" },
+          { "slug": "quidax", "name": "Quidax" }
+        ],
+        "default_provider": "paystack",
+        "provider_required": false
+      },
+      {
+        "service": "account_verification",
+        "currency": "NGN",
+        "providers": [
+          { "slug": "paystack", "name": "Paystack" },
+          { "slug": "quidax", "name": "Quidax" }
+        ],
+        "default_provider": "paystack",
+        "provider_required": false
+      },
+      {
+        "service": "virtual_account",
+        "currency": "NGN",
+        "providers": [{ "slug": "paystack", "name": "Paystack" }],
+        "default_provider": null,
+        "provider_required": true
+      },
+      {
+        "service": "crypto_address",
+        "currency": "USDT",
+        "providers": [{ "slug": "quidax", "name": "Quidax" }],
+        "default_provider": null,
+        "provider_required": true
+      }
+    ]
+  },
+  "meta": {
+    "request_id": "req_7f3c9a1e",
+    "timestamp": "2026-12-17T09:30:00.000Z"
+  }
+}
+```
+
+| Field | Description |
+| --- | --- |
+| `service` | `payout`, `account_verification`, `virtual_account` or `crypto_address` |
+| `currency` | ISO currency code for fiat services, or an asset code such as `USDT` for crypto addresses |
+| `providers` | Connected providers that support this service and currency |
+| `default_provider` | The dashboard default, or `null`. Account verification shows the payout default for the currency. |
+| `provider_required` | `true` when no default is set, so each request must send `provider` |
+
+`GET /v1/capabilities` covers routable services only. It doesn't list crypto payouts or balance and status calls, which always take an explicit provider.
+
+### Send a payout with and without `provider`
+
+The examples assume NGN has Paystack as its payout default, and that Quidax is also connected.
+
+<Tabs>
+  <Tab title="Without provider">
+    The dashboard default picks the provider.
+
+    ```bash
+    curl -X POST https://api.capisum.com/v1/transactions/payout \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -H "X-Idempotency-Key: payout-inv-1042" \
+      -d '{
+        "amount": "500000",
+        "currency": "NGN",
+        "destination": {
+          "type": "bank_account",
+          "bank_id": "ng.opay",
+          "account_number": "0123456789",
+          "account_name": "Ada Okafor"
+        },
+        "description": "Invoice 1042"
+      }'
+    ```
+
+    Response (trimmed):
+
+    ```json
+    {
+      "data": {
+        "id": "9b2f6c1e-4a7d-4e2b-9c1a-3f5e8d7a6b10",
+        "type": "payout",
+        "status": "queued",
+        "amount": 500000,
+        "currency": "NGN",
+        "provider": "paystack",
+        "reference": "pout_8k2m4q7x1z",
+        "routing": {
+          "mode": "enforce_dashboard_routing",
+          "source": "currency_default",
+          "rule_id": null,
+          "selected_provider": "paystack",
+          "fallback_providers": [],
+          "request_provider": null,
+          "request_provider_overridden": false,
+          "candidates": ["paystack"],
+          "events": []
+        },
+        "environment": "staging"
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="With provider">
+    The request names Quidax, but the NGN default still wins.
+
+    ```bash
+    curl -X POST https://api.capisum.com/v1/transactions/payout \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -H "X-Idempotency-Key: payout-inv-1043" \
+      -d '{
+        "amount": "500000",
+        "currency": "NGN",
+        "provider": "quidax",
+        "destination": {
+          "type": "bank_account",
+          "bank_id": "ng.opay",
+          "account_number": "0123456789",
+          "account_name": "Ada Okafor"
+        },
+        "description": "Invoice 1043"
+      }'
+    ```
+
+    Response (trimmed):
+
+    ```json
+    {
+      "data": {
+        "id": "3e8a1d42-7c5b-4f0e-8a2d-6b9c1e4f7a23",
+        "type": "payout",
+        "status": "queued",
+        "amount": 500000,
+        "currency": "NGN",
+        "provider": "paystack",
+        "reference": "pout_2n6r9t3w5y",
+        "routing": {
+          "mode": "enforce_dashboard_routing",
+          "source": "currency_default",
+          "rule_id": null,
+          "selected_provider": "paystack",
+          "fallback_providers": [],
+          "request_provider": "quidax",
+          "request_provider_overridden": true,
+          "candidates": ["paystack"],
+          "events": []
+        },
+        "environment": "staging"
+      }
+    }
+    ```
+
+    With no NGN default, the same request goes to Quidax, with `source: "request_provider"` and `request_provider_overridden: false`.
+  </Tab>
+</Tabs>
+
+Payouts need an `X-Idempotency-Key` header. See [Idempotency](/guides/idempotency) and [Send money](/services/send-money) for the full payout contract.
+
+### The `routing` object
+
+Transactions that Capisum routed carry a `routing` object. It's `null` on transactions created without route resolution.
+
+| Field | Description |
+| --- | --- |
+| `selected_provider` | The provider that received the request. Same as the transaction's `provider`. |
+| `source` | `currency_default` when your dashboard default chose the provider, `request_provider` when the request `provider` did. Transactions created before routing was simplified may show `rule`, `type_default`, `global_default` or `eligible_provider`. |
+| `request_provider` | The `provider` you sent, or `null` |
+| `request_provider_overridden` | `true` when you sent a `provider` and a dashboard default sent the request somewhere else |
+| `candidates` | The selected provider only. Capisum doesn't keep backups. |
+| `fallback_providers` | Always empty for new transactions |
+| `rule_id` | Always `null` for new transactions |
+| `mode` | Deprecated. Don't build logic on it. |
+| `events` | Payout decisions after creation, oldest first, such as `follow_up_held`, `late_success`, `duplicate_risk` or `reversed`. See [Send money](/services/send-money). |
+
+### Which requests use routing
+
+| Request | Route lookup | Notes |
+| --- | --- | --- |
+| [`POST /v1/transactions/payout`](/api-reference) | Payout default for `currency` | Fiat only. Crypto payouts need `provider`. |
+| [`POST /v1/verify/account`](/api-reference) | Payout default for `currency` | Fails with `UNSUPPORTED_OPERATION` if that provider can't verify accounts. Capisum doesn't try another one. |
+| [`POST /v1/pay-in-destinations`](/api-reference) | Virtual account default (`bank_account`) or crypto wallet default (`crypto_address`) for `currency` | |
+| [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference) | Crypto wallet default for the asset | |
+| [`GET /v1/providers/{slug}/balance`](/api-reference), [`GET /v1/providers/{slug}/status`](/api-reference) | None | The provider in the path must be connected |
+
+<Info>
+  For `POST /v1/pay-in-destinations`, the default for the currency or asset wins even when the customer is already linked to another provider.
+</Info>
+
+## Lifecycle
+
+Capisum resolves the provider once, when the request arrives, in this order:
+
+<Steps>
+  <Step title="Dashboard default">
+    If a default exists for the operation and currency (or asset) in the API key's environment, Capisum uses it, even if the request names another `provider`. If the default provider isn't connected in that environment, the request fails with `PROVIDER_NOT_CONNECTED`. Capisum doesn't skip it and doesn't try another provider.
+  </Step>
+  <Step title="Request provider">
+    With no default, Capisum uses the request `provider`. It must be connected in the API key's environment, or the request fails with `PROVIDER_NOT_CONNECTED`.
+  </Step>
+  <Step title="No route">
+    With neither, the request fails with `NO_ROUTE_FOUND` (HTTP 404). Set a default or send `provider`.
+  </Step>
+</Steps>
+
+After resolution, Capisum validates the request against the selected provider's currency, rail and required fields. It doesn't look for a provider that would accept the request.
+
+A payout stays with the provider chosen when it was created:
+
+- **The provider is paused.** After repeated errors, Capisum pauses sending payouts to that provider for a few minutes. Queued payouts stay `queued` with `failure.code` set to `CIRCUIT_OPEN`, and Capisum sends them when the pause ends. Nothing has been sent yet, so nothing can be paid twice.
+- **The pause outlasts 24 hours.** A payout still waiting after 24 hours moves to `manual_review`, and you receive `payout.review_required`. Retry it once the provider works again, or mark it as failed.
+- **Defaults change later.** Changing or clearing a default affects new requests only. Existing transactions keep their provider.
+
+## Errors
+
+| Code | HTTP | When it happens | What to do |
+| --- | --- | --- | --- |
+| `NO_ROUTE_FOUND` | 404 | No default for the operation and currency, and no `provider` in the request | Set a default under **Routing**, or send `provider` |
+| `PROVIDER_NOT_CONNECTED` | 400 | The default or the request `provider` isn't connected in the API key's environment. `details` includes `provider` and `environment`, and `connected_in` when it's connected in the other environment. | Reconnect the provider, change the default, or use an API key from the right environment |
+| `UNSUPPORTED_OPERATION` | 400 | Account verification resolved to a provider that can't verify accounts | Pass a `provider` that verifies accounts, or change the payout default |
+| `VALIDATION_ERROR` | 400 | The selected provider doesn't support the currency, rail or destination, or required destination fields are missing | Fix the request, or route the currency to a provider that supports it |
+
+All errors use the standard error shape. See [Errors](/guides/errors).
+
+## Webhooks
+
+Routing has no events of its own. Every payout and pay-in webhook carries the full transaction in `data`, including `provider` and `routing`, so you can record which provider handled it.
+
+The routing-related event is `payout.review_required`, which Capisum sends when a payout moves to `manual_review`. That includes a payout that waited more than 24 hours for a paused provider. The payload below is trimmed:
+
+```json
+{
+  "event": "payout.review_required",
+  "transaction_id": "9b2f6c1e-4a7d-4e2b-9c1a-3f5e8d7a6b10",
+  "reference": "pout_8k2m4q7x1z",
+  "status": "manual_review",
+  "data": {
+    "id": "9b2f6c1e-4a7d-4e2b-9c1a-3f5e8d7a6b10",
+    "status": "manual_review",
+    "provider": "paystack",
+    "failure": {
+      "code": "CIRCUIT_OPEN",
+      "message": "Not sent: paystack has been paused after repeated errors. Retry or mark as failed."
+    },
+    "routing": {
+      "source": "currency_default",
+      "selected_provider": "paystack",
+      "candidates": ["paystack"],
+      "events": []
+    }
+  }
+}
+```
+
+See [Webhooks](/guides/webhooks) for signatures, retries and the full event catalog.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Manage provider connections" icon="plug" href="/services/provider-connections">
+    Connect the provider accounts that routing chooses from.
+  </Card>
+  <Card title="Send money" icon="money-bill-transfer" href="/services/send-money">
+    Create payouts and follow them to a final status.
+  </Card>
+  <Card title="Verify bank accounts" icon="building-columns" href="/services/verify-bank-accounts">
+    Confirm account names with the provider that will pay them.
+  </Card>
+  <Card title="Errors" icon="triangle-exclamation" href="/guides/errors">
+    Error shape and retry guidance.
+  </Card>
+</Columns>

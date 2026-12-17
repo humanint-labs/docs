@@ -1,0 +1,465 @@
+---
+title: "Send money"
+sidebarTitle: "Send money"
+description: "Send payouts to bank accounts, mobile money wallets and crypto wallets through the provider accounts you connect to Capisum."
+keywords: ["send money", "payout", "transfer", "bank transfer", "mobile money", "crypto wallet", "NGN", "GHS", "KES", "USDT", "idempotency", "manual review", "capabilities"]
+icon: "money-bill-transfer"
+---
+
+Send money from your own provider balance to a bank account, a mobile money wallet or a crypto wallet. You create a payout with [`POST /v1/transactions/payout`](/api-reference), Capisum sends it to one connected provider, and you follow it to a final status with webhooks or [`GET /v1/transactions/{id}`](/api-reference). The money moves inside your account at the provider: Capisum never holds funds. Use [`GET /v1/payouts/capabilities`](/api-reference) to see which rails your connected providers support.
+
+## Availability
+
+| Capability | Status |
+| --- | --- |
+| Bank payouts in NGN, GHS and KES | Available |
+| Mobile money payouts in GHS and KES | Available |
+| Crypto wallet payouts (Quidax: USDT, USDC, BTC, ETH, SOL, XLM) | Available |
+| Payout capability discovery (`GET /v1/payouts/capabilities`) | Available |
+| Status lookup, provider re-check and retry from review | Available |
+| Bitnob payouts | Planned |
+| Refunds and payouts in a different currency from the source balance | Planned |
+
+<Note>
+  **Planned:** Bitnob payouts, refunds and currency conversion are not available yet. Don't build against them. Today a payout is always paid in the `currency` you send, from your balance in that currency at the selected provider.
+</Note>
+
+## Providers and countries
+
+Each payout goes through one provider. The provider and its rail decide which `destination` fields you must send.
+
+| Provider | NGN bank (NG) | GHS bank (GH) | GHS mobile money (GH) | KES bank (KE) | KES mobile money (KE) | Crypto wallet |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fincra (`fincra`) | Yes | Yes | Yes | Yes | Yes | No |
+| Paystack (`paystack`) | Yes | Yes | Yes | No | Yes | No |
+| Flutterwave (`flutterwave`) | Yes | No | No | No | No | No |
+| PalmPay (`palmpay`) | Yes | No | No | No | No | No |
+| Quidax (`quidax`) | Yes (from your Quidax NGN wallet) | No | No | No | No | USDT, USDC, BTC, ETH, SOL, XLM |
+
+Required `destination` fields per rail:
+
+| Rail | `destination.type` | `destination.rail` | Required fields |
+| --- | --- | --- | --- |
+| NGN bank | `bank_account` | `bank_transfer` | `account_number`, `bank_id` |
+| GHS or KES bank | `bank_account` | `bank_transfer` | `account_number`, `bank_code` (a `bank_id` also satisfies it) |
+| GHS or KES mobile money | `mobile_money` | `mobile_money` | `account_number`, `mobile_money_code` |
+| Crypto | `crypto_wallet` | `crypto` | `address`, `network` |
+
+<Tip>
+  Don't hardcode this table. [`GET /v1/payouts/capabilities`](/api-reference) returns the rails, countries and `required_fields` for the providers connected in your API key's environment.
+</Tip>
+
+### Amounts
+
+Send `amount` in minor units, as an integer or a string of digits. Capisum returns it as an integer.
+
+| Currency | Minor unit | Example |
+| --- | --- | --- |
+| NGN | Kobo | `500000` = ₦5,000.00 |
+| GHS | Pesewa | `10000` = GH₵100.00 |
+| KES | Cent | `50000` = KSh500.00 |
+| USDT, USDC, BTC, ETH, SOL, XLM | 8 decimals | `500000000` = 5 USDT |
+
+## Before you start
+
+- **A connected provider in the same environment as your API key.** A `cps_test_` key uses the providers you connected in sandbox, and a `cps_live_` key uses the ones you connected in live. See [Provider connections](/services/provider-connections).
+- **Funds at the provider.** Payouts are paid from your balance at that provider, in the payout currency. Top it up in the provider's dashboard.
+- **An API key**, kept server-side. See [Authentication](/authentication).
+- **A way to pick the provider.** Either set a payout default for the currency in the dashboard, or send `provider` on every request. A default always wins over the request `provider`. See [Routing](/services/routing).
+- **A webhook endpoint** registered in the dashboard, so you hear about final statuses. See [Webhooks](/guides/webhooks).
+
+## Provider requirements
+
+| Provider | What to set up before sending payouts |
+| --- | --- |
+| Paystack | Disable **Transfer OTP** under **Settings → Preferences → Transfers**. Payouts fail while it's on, and the setting covers test mode too. |
+| Flutterwave | Enable transfers on your account, fund the balance you pay out from, and add `209.71.85.56` to your IP allowlist. See [Flutterwave](/guides/flutterwave). |
+| Fincra | Add `209.71.85.56` to your Fincra IP allowlist before creating API keys. |
+| PalmPay | For live, add `209.71.85.56` to your live IP allowlist. Payout callbacks need no setup. See [PalmPay](/guides/palmpay). |
+| Quidax | Fund the Quidax wallet you pay out from: the NGN wallet for bank payouts, the asset wallet for crypto payouts. |
+
+If the provider blocks Capisum's IP, the payout fails with `PROVIDER_IP_NOT_WHITELISTED`. The full per-provider checklist is in [Provider onboarding](/guides/provider-onboarding).
+
+## Make a request
+
+<Steps>
+  <Step title="Discover the rails you can use">
+    ```bash
+    curl https://api.capisum.com/v1/payouts/capabilities \
+      -H "Authorization: Bearer cps_test_..."
+    ```
+
+    The response lists only providers connected in your API key's environment. This one is trimmed to a single provider and two rails:
+
+    ```json
+    {
+      "data": {
+        "contract_version": "2026-03",
+        "currencies": [
+          { "code": "GHS", "country": "GH", "destinations": ["bank_account", "mobile_money"] },
+          { "code": "NGN", "country": "NG", "destinations": ["bank_account"] }
+        ],
+        "destination_types": ["bank_account", "mobile_money"],
+        "providers": [
+          {
+            "slug": "paystack",
+            "name": "Paystack",
+            "currencies": ["NGN", "GHS"],
+            "destinations": ["bank_account", "mobile_money"],
+            "rails": [
+              {
+                "rail": "bank_transfer",
+                "currency": "NGN",
+                "country": "NG",
+                "destinations": ["bank_account"],
+                "required_fields": ["account_number", "bank_id"]
+              },
+              {
+                "rail": "mobile_money",
+                "currency": "GHS",
+                "country": "GH",
+                "destinations": ["mobile_money"],
+                "required_fields": ["account_number", "mobile_money_code"]
+              }
+            ]
+          }
+        ]
+      },
+      "meta": { "request_id": "req_8f2c1d0a", "timestamp": "2026-12-17T10:00:00.000Z" }
+    }
+    ```
+
+    For bank rails, get `bank_id` values from [`GET /v1/reference/banks`](/api-reference). Capisum turns a `bank_id` into each provider's own bank code.
+  </Step>
+  <Step title="Check the account name (optional)">
+    For Nigerian bank accounts, confirm the beneficiary with [`POST /v1/verify/account`](/services/verify-bank-accounts) before you send. It uses the same provider the payout will use.
+  </Step>
+  <Step title="Create the payout">
+    Send a unique `X-Idempotency-Key` with every new payout.
+
+    ```bash
+    curl -X POST https://api.capisum.com/v1/transactions/payout \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -H "X-Idempotency-Key: payout_inv_1042" \
+      -d '{
+        "amount": "500000",
+        "currency": "NGN",
+        "provider": "paystack",
+        "reference": "pout_vendor_inv_1042",
+        "description": "Vendor payout",
+        "destination": {
+          "type": "bank_account",
+          "rail": "bank_transfer",
+          "bank_id": "ng.opay",
+          "account_number": "0123456789",
+          "account_name": "Ada Okafor"
+        },
+        "metadata": { "invoice_id": "inv_1042" }
+      }'
+    ```
+
+    Other destinations use the same request with a different `destination`:
+
+    <Tabs>
+      <Tab title="GHS mobile money">
+        ```json
+        {
+          "amount": "10000",
+          "currency": "GHS",
+          "provider": "fincra",
+          "destination": {
+            "type": "mobile_money",
+            "mobile_money_code": "MTN",
+            "account_number": "233240000000",
+            "account_name": "Ama Mensah"
+          }
+        }
+        ```
+      </Tab>
+      <Tab title="USDT wallet">
+        ```json
+        {
+          "amount": "500000000",
+          "currency": "USDT",
+          "provider": "quidax",
+          "destination": {
+            "type": "crypto_wallet",
+            "address": "TXyzExampleWalletAddress000000000",
+            "network": "trc20"
+          }
+        }
+        ```
+      </Tab>
+    </Tabs>
+
+    The response comes back straight away with `status: "queued"`. Capisum sends the payout to the provider in the background.
+
+    ```json
+    {
+      "data": {
+        "id": "7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f",
+        "type": "payout",
+        "status": "queued",
+        "amount": 500000,
+        "currency": "NGN",
+        "provider": "paystack",
+        "reference": "pout_vendor_inv_1042",
+        "provider_reference": null,
+        "customer_id": null,
+        "pay_in_destination_id": null,
+        "provider_customer_reference": null,
+        "description": "Vendor payout",
+        "destination": {
+          "type": "bank_account",
+          "account_number": "0123456789",
+          "rail": "bank_transfer",
+          "account_name": "Ada Okafor",
+          "bank_id": "ng.opay",
+          "country": "NG",
+          "phone": "0123456789"
+        },
+        "deposit": null,
+        "failure": null,
+        "timeline": [{ "status": "created", "at": "2026-12-17T10:01:00.000Z" }],
+        "metadata": { "invoice_id": "inv_1042" },
+        "routing": {
+          "mode": "enforce_dashboard_routing",
+          "source": "request_provider",
+          "rule_id": null,
+          "selected_provider": "paystack",
+          "fallback_providers": [],
+          "request_provider": "paystack",
+          "request_provider_overridden": false,
+          "candidates": ["paystack"],
+          "events": []
+        },
+        "provider_exchange": null,
+        "customer_email": null,
+        "customer_name": null,
+        "environment": "staging",
+        "latency_ms": null,
+        "created_at": "2026-12-17T10:01:00.000Z",
+        "updated_at": "2026-12-17T10:01:00.000Z"
+      },
+      "meta": { "request_id": "req_3b9e7a21", "timestamp": "2026-12-17T10:01:00.000Z" }
+    }
+    ```
+  </Step>
+  <Step title="Follow the payout to a final status">
+    Listen for [webhooks](#webhooks). To read the current status yourself, call [`GET /v1/transactions/{id}`](/api-reference) or [`GET /v1/transactions/ref/{reference}`](/api-reference). To ask the provider for the latest status, call [`POST /v1/transactions/{id}/verify`](/api-reference):
+
+    ```bash
+    curl -X POST https://api.capisum.com/v1/transactions/7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f/verify \
+      -H "Authorization: Bearer cps_test_..."
+    ```
+
+    The response is the transaction plus a `verification` object. `verification.status` is one of:
+
+    | Value | Meaning |
+    | --- | --- |
+    | `verified` | The provider confirmed a final outcome (`completed`, `failed`, `cancelled` or `refunded`). |
+    | `pending` | The provider still reports the payout in flight. |
+    | `not_found` | The provider has no record of the transfer. |
+    | `not_submitted` | Capisum hasn't sent the payout to the provider yet. When the payout is stuck before sending, Capisum queues it again and returns `requeued: true`. |
+  </Step>
+</Steps>
+
+### Request fields
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `amount` | Yes | Amount in minor units, as an integer or a string of digits. |
+| `currency` | Yes for crypto | ISO currency or asset code, such as `NGN` or `USDT`. Defaults to `NGN` for bank and mobile money payouts. `asset` is a deprecated alias. |
+| `destination` | Yes | Where the money goes. See below. `recipient` is a deprecated alias. |
+| `provider` | When no default is set | Provider slug. Ignored when you've set a payout default for the currency. |
+| `reference` | No | Your unique reference, 16 to 50 characters of lowercase letters, digits, `_` or `-`. Capisum generates one starting with `pout_` if you leave it out. |
+| `description` | No | Payout narration. Capisum passes it to the provider as the transfer memo. |
+| `metadata` | No | Your own key-value data, returned on the transaction and in webhooks. |
+
+`destination` fields:
+
+| Field | Description |
+| --- | --- |
+| `type` | `bank_account`, `mobile_money` or `crypto_wallet`. Inferred from the other fields when you leave it out, but sending it is clearer. |
+| `rail` | `bank_transfer`, `mobile_money` or `crypto`. Inferred when only one rail matches the provider, currency, country and type. When several match, Capisum returns `PAYOUT_RAIL_REQUIRED`. |
+| `country` | ISO 3166-1 alpha-2. Defaults from the currency (`NG`, `GH`, `KE`). |
+| `account_number` | Bank account or mobile money number. |
+| `account_name` | Beneficiary name. |
+| `bank_id` | Capisum bank ID from [`GET /v1/reference/banks`](/api-reference), such as `ng.opay`. Required for NGN bank payouts. |
+| `bank_code` | The provider's own bank code. Use it only when you have no `bank_id`. You can't send both. |
+| `mobile_money_code` | Mobile money network, such as `MTN` or `SAFARICOM`. Required for mobile money. |
+| `address`, `network` | Wallet address and chain for crypto payouts, such as `trc20`, `erc20`, `bep20`, `solana` or `stellar`. |
+| `destination_tag` | Memo or tag for chains that need one. |
+| `recipient` | Optional beneficiary profile: `type` (`individual` or `business`), `name`, `email`, `physical_address`. Send it only when a rail's `required_fields` lists `recipient.*` fields, and use real beneficiary data. |
+
+<Info>
+  Top-level `name`, `email`, `physical_address` and `recipient_type` inside `destination` are still accepted and moved into `destination.recipient`. Prefer the nested shape.
+</Info>
+
+### Idempotency
+
+`X-Idempotency-Key` is required on `POST /v1/transactions/payout`: 1 to 128 letters, digits, `_` or `-`. If Capisum already has a transaction for that key in your workspace, it returns that transaction and doesn't create or send another payout. It doesn't compare request bodies, so use a new key for each new payout and reuse the same key only when you retry the same request after a timeout. See [Idempotency](/guides/idempotency).
+
+### Retry a payout from review
+
+A payout in `manual_review` can be sent again with `POST /v1/transactions/{id}/retry`. Capisum moves it back to `queued` and sends it to the same provider.
+
+```bash
+curl -X POST https://api.capisum.com/v1/transactions/7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f/retry \
+  -H "Authorization: Bearer cps_test_..."
+```
+
+Capisum refuses the retry with `INVALID_STATUS_TRANSITION` when:
+
+- The payout isn't in `manual_review`.
+- An attempt is still in flight or already succeeded.
+- The last attempt reached the provider and was reported failed less than 60 minutes ago. The error's `details.retry_after` says when you can retry. Before it sends again, Capisum re-checks the earlier attempt with the provider.
+
+Check with the provider before you retry a payout that it reported as failed.
+
+### Go live
+
+<Steps>
+  <Step title="Test in sandbox">
+    Connect providers with sandbox credentials and run the [Quickstart](/quickstart). Confirm that payouts reach `completed` and that your [webhook](/guides/webhooks) signature checks pass.
+  </Step>
+  <Step title="Connect live providers">
+    Switch the dashboard to **Live** and connect each provider with production credentials. Complete the [provider requirements](#provider-requirements), such as turning off Paystack Transfer OTP.
+  </Step>
+  <Step title="Discover live rails">
+    Call `GET /v1/payouts/capabilities` with your live key and confirm the rails you need are listed.
+  </Step>
+  <Step title="Create a live API key and webhook">
+    Create a production key in [API keys](https://app.capisum.com/api-keys) and a production endpoint in [Webhooks → Configuration](https://app.capisum.com/webhooks/config). Store the key and signing secret server-side.
+  </Step>
+  <Step title="Start small">
+    Verify the beneficiary, send a low-value payout, and scale up once it reaches `completed`.
+  </Step>
+</Steps>
+
+## Lifecycle
+
+```text
+queued → processing → pending_provider_confirmation → completed
+   │          │                  │                        └→ refunded (provider reversal)
+   │          │                  ├→ uncertain → completed / failed / manual_review
+   │          └──────────────────┴→ manual_review → queued (retry) / failed / cancelled
+   └→ manual_review (held for 24 hours while the provider is paused)
+```
+
+| Status | Meaning |
+| --- | --- |
+| `queued` | Accepted. Waiting to be sent to the provider. |
+| `processing` | Capisum is sending it to the provider now. |
+| `pending_provider_confirmation` | The provider accepted it. Capisum is waiting for its webhook or a status check. |
+| `uncertain` | The provider's answer was unclear, for example a timeout. Capisum keeps checking and never marks it failed on a timeout alone. |
+| `manual_review` | Needs your attention. You receive `payout.review_required`. |
+| `completed` | The provider confirmed the payout. Final. |
+| `failed` | Final failure: the provider never accepted the payout, every attempt failed, or your team resolved it as failed in the dashboard. |
+| `refunded` | The provider reversed a payout after it succeeded. The money is back in your provider balance. |
+| `cancelled` | The payout was cancelled. Final. |
+
+When something goes wrong, `failure` explains it: `code`, `message`, `at`, `retryable`, `stage` (`pre_submission`, `provider_submission`, `provider_confirmation`, `operator` or `unknown`), `submitted_to_provider`, and `provider_message` when the provider sent one. Common `failure.code` values:
+
+| Code | Meaning |
+| --- | --- |
+| `CIRCUIT_OPEN` | The provider is paused, so the payout is waiting in `queued`. Nothing was sent. |
+| `PROVIDER_FAILED` | The provider reported the attempt failed. The payout waits in `manual_review`. |
+| `PRIOR_ATTEMPT_UNVERIFIED` | Capisum couldn't confirm that an earlier attempt failed, so it didn't send again. |
+| `PROVIDER_FAILED_MAX_ATTEMPTS` | The provider failed the payout on every attempt. Final. |
+| `NOT_PROCESSED` | The provider has no record of an `uncertain` payout, so it was never accepted. Final. |
+| `PROVIDER_TIMEOUT`, `PROVIDER_IP_NOT_WHITELISTED` | The provider didn't answer in time, or blocked Capisum's IP. |
+| `PROVIDER_REVERSED` | The provider reversed the payout. |
+
+### When a provider is paused
+
+After 5 provider failures in a row, Capisum pauses payouts to that provider for 5 minutes so it doesn't hammer a provider that is down.
+
+- New and queued payouts for that provider stay `queued` with `failure.code` `CIRCUIT_OPEN`. Nothing has been sent, so nothing can be paid twice.
+- Capisum sends them when the pause ends. Your team gets a dashboard alert when the pause starts.
+- A payout that waits more than 24 hours moves to `manual_review` and you receive `payout.review_required`. Retry it once the provider works again.
+
+If pauses repeat, check your provider account: balance, API keys and IP allowlist.
+
+### After a payout is sent
+
+- **A payout stays with the provider that was selected.** Capisum never moves a payout to another provider and never retries it under a new reference automatically, because no provider guarantees that a payout it reports as failed never pays the recipient. A sent payout that the provider reports as failed waits in `manual_review`.
+- **A provider success always wins.** If the provider confirms success after Capisum treated the attempt as failed, the payout moves to `completed`. If more than one attempt may have paid out, Capisum records a `duplicate_risk` event and alerts your team.
+- **Reversals are reflected.** If the provider reverses a completed payout, it moves to `refunded` and you receive `transaction.refunded`.
+- **Webhooks aren't the only signal.** For three days after an attempt fails or succeeds, Capisum re-checks it with the provider, so a late success or reversal is caught even if the provider's webhook never arrives.
+
+### The `routing` object
+
+- `selected_provider` is the provider that received the payout.
+- `source` is `currency_default` when your dashboard default chose the provider, or `request_provider` when the request `provider` did.
+- `request_provider_overridden` is `true` when a default replaced the `provider` you sent.
+- `rule_id` is `null`, `fallback_providers` is empty and `candidates` holds only the selected provider. `mode` is deprecated.
+- `events` lists decisions taken after creation, oldest first, such as `follow_up_held`, `late_success`, `duplicate_risk` and `reversed`. Each has `at` and `type`, and may have `provider`, `reason`, `error_code` and `attempt_number`. Events never contain provider messages, raw responses or recipient details.
+
+## Errors
+
+Errors use the standard envelope described in [Errors](/guides/errors).
+
+| Code | HTTP | When | What to do |
+| --- | --- | --- | --- |
+| `VALIDATION_ERROR` | 400 | Missing or invalid `X-Idempotency-Key`, bad body, unsupported currency or destination, a missing rail field, an unknown `bank_id`, or a provider that doesn't support the rail | Fix the request. The message names the field. |
+| `PAYOUT_RAIL_REQUIRED` | 400 | Several rails match and `destination.rail` is missing | Send one of the rails in `details.rails`. |
+| `NO_ROUTE_FOUND` | 404 | No payout default for the currency and no `provider` in the request | Set a default in the dashboard or send `provider`. |
+| `PROVIDER_NOT_CONNECTED` | 400 | The default or requested provider isn't connected in this environment | Connect it, use the right API key, or change the default. |
+| `UNSUPPORTED_OPERATION` | 400 | The default or requested provider doesn't offer payouts (for example Bitnob) | Use a provider that pays out in the currency. |
+| `ALREADY_EXISTS` | 409 | Another transaction already uses this `reference` | Send a unique `reference` or leave it out. |
+| `DUPLICATE_IDEMPOTENCY_KEY` | 409 | The idempotency key clashed with another transaction | Retry the same request, or use a new key for a new payout. |
+| `TRANSACTION_NOT_FOUND` | 404 | Unknown ID or reference on lookup, verify or retry | Check the ID and the API key's environment. |
+| `INVALID_STATUS_TRANSITION` | 409 | Retry of a payout that isn't in `manual_review`, is in flight, or is inside the settle window | Wait, or check `details.retry_after`. |
+| `PROVIDER_TIMEOUT` | 502 | The provider didn't answer a verify call in time | Try verify again later. |
+| `PROVIDER_ERROR` | 400 or 502 | The provider rejected a verify call | Check `retryable`. |
+| `RATE_LIMIT_EXCEEDED` | 429 | Too many requests for your API key | Back off and retry. |
+
+## Webhooks
+
+| Event | When |
+| --- | --- |
+| `payout.initiated` | The payout moves from `queued` to `processing`. |
+| `payout.completed` | The provider confirmed the payout. |
+| `payout.failed` | The payout reached `failed`. |
+| `payout.review_required` | The payout moved to `manual_review`. |
+| `transaction.refunded` | The provider reversed a completed payout. |
+
+```json
+{
+  "event": "payout.completed",
+  "transaction_id": "7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f",
+  "reference": "pout_vendor_inv_1042",
+  "status": "completed",
+  "data": {
+    "id": "7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f",
+    "type": "payout",
+    "status": "completed",
+    "amount": 500000,
+    "currency": "NGN",
+    "provider": "paystack",
+    "provider_reference": "TRF_1a2b3c4d5e",
+    "failure": null
+  }
+}
+```
+
+`data` holds the full transaction, the same as `GET /v1/transactions/{id}`. It is trimmed here. Verify the `X-Capisum-Signature` header on every delivery as described in [Webhooks](/guides/webhooks).
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Verify bank accounts" icon="user-check" href="/services/verify-bank-accounts">
+    Confirm the account name before you send.
+  </Card>
+  <Card title="Routing" icon="route" href="/services/routing">
+    Set a default provider per payout currency.
+  </Card>
+  <Card title="Webhooks" icon="webhook" href="/guides/webhooks">
+    Verify signatures and handle every payout event.
+  </Card>
+  <Card title="Sandbox" icon="flask" href="/guides/sandbox">
+    Test the full payout flow before going live.
+  </Card>
+</Columns>

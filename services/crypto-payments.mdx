@@ -1,0 +1,310 @@
+---
+title: "Accept crypto payments"
+sidebarTitle: "Crypto payments"
+description: "Give each customer a reusable crypto deposit address through your own Quidax or Bitnob account, receive every deposit as a pay-in transaction, and send crypto to external wallets."
+keywords: ["crypto payments", "crypto address", "deposit address", "crypto pay-in", "crypto payout", "USDT", "USDC", "BTC", "ETH", "SOL", "XLM", "trc20", "erc20", "bep20", "Quidax", "Bitnob", "merchant wallet", "pay-in destination"]
+icon: "coins"
+---
+
+Capisum issues crypto deposit addresses for your customers on the crypto provider account you connect. Create an address once with [`POST /v1/pay-in-destinations`](/api-reference) and `type: crypto_address`, and every deposit to it becomes its own `pay_in` transaction linked to the customer. To send crypto out to an external wallet, use [`POST /v1/transactions/payout`](/api-reference) with a `crypto_wallet` destination.
+
+Your provider issues the address, holds the funds and confirms each deposit. Capisum is software: it never holds or moves money outside your own provider account.
+
+```text
+Customer → crypto_address destination → customer sends crypto → provider confirms → pay_in transaction → webhook
+```
+
+## Availability
+
+| Capability | Status |
+| --- | --- |
+| Reusable deposit addresses per customer (`POST /v1/pay-in-destinations`) | Available |
+| Deposit address on your own wallet, no customer (`POST /v1/transactions/pay-in/merchant-wallet`) | Available |
+| Crypto payouts to external wallets through Quidax | Available |
+| Crypto payouts through Bitnob | Not available. Bitnob payouts aren't enabled on Capisum. |
+| Converting crypto to fiat or between assets | Not available. See [Currency conversion](/services/currency-conversion). |
+
+## Providers and countries
+
+| Provider | Slug | Deposit address assets | Crypto payout assets |
+| --- | --- | --- | --- |
+| Quidax | `quidax` | USDT, USDC, BTC, ETH, SOL, XLM | USDT, USDC, BTC, ETH, SOL, XLM |
+| Bitnob | `bitnob` | BTC, USDT, USDC | Not available |
+
+Pass the chain as `network`. Capisum accepts these values and translates them to each provider's own name:
+
+| Provider | `network` values |
+| --- | --- |
+| Quidax | `trc20`, `erc20`, `bep20`, `btc` (or `bitcoin`), `solana`, `polygon`, `optimism`, `base`, `celo`, `stellar`. Aliases such as `tron`, `ethereum`, `bsc`, `sol`, `matic` and `xlm` are mapped for you. Other values are passed to Quidax as sent. |
+| Bitnob | `bitcoin` (or `btc`), `trc20` (or `tron`), `erc20` (or `ethereum`), `bep20` (or `bsc`), `solana` (or `spl`), `base`, `polygon`, `arbitrum`, `optimism`, `avalanche`, `stellar` |
+
+Your provider decides which networks it offers for each asset. If it doesn't support the pair, the request fails with the provider's error.
+
+Crypto addresses aren't tied to a country. Your provider account is, so check with Quidax or Bitnob where they can onboard your business.
+
+## Before you start
+
+- **A connected crypto provider.** Connect Quidax or Bitnob in the [dashboard](https://app.capisum.com) in the same environment as your API key (staging for `cps_test_` keys). See [Provider connections](/services/provider-connections).
+- **An API key.** See [Authentication](/authentication).
+- **A webhook endpoint** to receive `transaction.settled` and `transaction.failed`. See [Webhooks](/guides/webhooks).
+- **A way to pick the provider.** Capisum chooses the provider for an address like this:
+  1. **Your dashboard default.** If you set a crypto wallet default for the asset, Capisum always uses it, even when the request names a different `provider`. If that provider is disconnected, the request fails with `PROVIDER_NOT_CONNECTED`.
+  2. **The request `provider`.** With no default for the asset, Capisum uses the `provider` you send.
+  3. **Neither.** The request fails with `NO_ROUTE_FOUND`.
+
+  A customer's existing provider link doesn't change this order. See [Routing](/services/routing).
+- **A customer with an email.** Both Quidax and Bitnob need one to issue a customer address.
+
+## Provider requirements
+
+<AccordionGroup>
+  <Accordion title="Quidax">
+    - Use your Quidax **APIKey** from Core API management, not the SecretKey.
+    - Add your Capisum webhook URL (shown in the dashboard) in Quidax and enable deposit and withdraw events. Paste the webhook signing secret into Capisum if Quidax shows one.
+    - Quidax issues each customer's address on a sub-account inside your Quidax account. By default Capisum gives that sub-account a generated email on a domain you choose (`<customer id>@<your domain>`), so the customer's real email isn't sent to Quidax. Until you set a domain, the customer's real email is used. Set the domain, or switch to the real email, under **Providers → Quidax → Pay-ins**.
+    - Settled deposits stay in the customer's sub-account by default. You can turn on **sweep to main account** under **Providers → Quidax → Pay-ins**, and Capisum then moves each settled deposit to your main Quidax account so you can see it and pay out from it. The move stays inside your own Quidax account. Amounts under 0.00005 stay in the sub-account. The move doesn't create a transaction or a webhook.
+  </Accordion>
+  <Accordion title="Bitnob">
+    - Set your Capisum webhook URL (shown in the dashboard) in Bitnob. Bitnob signs events with your API secret key, which Capisum already stores, so there is no separate webhook secret.
+    - Bitnob tags each address with the customer's email. Deposits land in your main Bitnob balance.
+  </Accordion>
+</AccordionGroup>
+
+See [Getting your provider accounts](/guides/provider-onboarding) for what each provider needs from your business.
+
+## Make a request
+
+<Steps>
+  <Step title="Create a customer with an email">
+    Call [`POST /v1/customers`](/api-reference). `name` is required. Set `email`, because Quidax and Bitnob need it to issue an address. Send the asset as `currency`, and `provider` unless you set a crypto wallet default for that asset, or the call fails with `NO_ROUTE_FOUND`.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/customers" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name": "Ada Obi",
+        "email": "ada@example.com",
+        "currency": "USDT",
+        "provider": "quidax"
+      }'
+    ```
+  </Step>
+  <Step title="Create a crypto address">
+    Call [`POST /v1/pay-in-destinations`](/api-reference) with `type: crypto_address`, the asset as `currency` and the chain as `network`.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e01",
+        "type": "crypto_address",
+        "currency": "USDT",
+        "network": "trc20",
+        "provider": "quidax"
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "pid_9a4c2f7b1e8d0a3c5b6f2e11",
+        "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e01",
+        "type": "crypto_address",
+        "currency": "USDT",
+        "status": "active",
+        "reusable": true,
+        "provider": "quidax",
+        "details": {
+          "address": "TXexampleAddress000000000000000000",
+          "network": "trc20"
+        },
+        "rails": ["crypto"],
+        "metadata": {},
+        "environment": "staging",
+        "created_at": "2026-12-17T10:00:00.000Z",
+        "updated_at": "2026-12-17T10:00:00.000Z"
+      }
+    }
+    ```
+
+    | Field | Required | Description |
+    | --- | --- | --- |
+    | `customer_id` | Yes | The customer the address belongs to |
+    | `type` | Yes | `crypto_address` |
+    | `currency` | Yes | The asset, for example `USDT` or `BTC` |
+    | `network` | Yes | The chain, for example `trc20`, `erc20`, `bep20` or `bitcoin` |
+    | `provider` | No | `quidax` or `bitnob`. Ignored when a crypto wallet default is set for the asset |
+    | `metadata` | No | Your own key-value data, returned on the destination |
+
+    - `amount` and `expires_in` are not accepted. A crypto address is reusable and takes any amount.
+    - Repeating the request for the same customer, provider, asset and network returns the existing active address.
+    - `details.destination_tag` appears on networks that need a memo or tag. Show it to the payer, who must include it.
+  </Step>
+  <Step title="Wait for a pending address if needed">
+    If `status` is `pending`, the provider hasn't issued the address string yet (Quidax can do this). Capisum fills it in when the provider reports it. Read the destination again with [`GET /v1/pay-in-destinations/{id}`](/api-reference) before showing it to the payer. Capisum checks with the provider when you read a pending address.
+
+    To list a customer's addresses, call `GET /v1/pay-in-destinations?type=crypto_address&customer_id=cus_5f2c1a9b7e4d0c3a8b6f2e01`. You can also filter by `currency`, `provider` and `status`.
+  </Step>
+  <Step title="Receive deposits">
+    Each deposit creates a `pay_in` transaction with `pay_in_destination_id` and `customer_id` set, and Capisum sends `transaction.settled` once the provider confirms it. There is no Capisum minimum: every confirmed deposit is recorded, whatever the amount.
+  </Step>
+</Steps>
+
+### Receive into your own wallet
+
+To get a deposit address on your own provider wallet without a customer, call [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference). It returns a `pay_in` transaction straight away with the address in `deposit`, and requires `X-Idempotency-Key`. See [Idempotency](/guides/idempotency).
+
+```bash
+curl -X POST "https://api.capisum.com/v1/transactions/pay-in/merchant-wallet" \
+  -H "Authorization: Bearer cps_test_..." \
+  -H "Content-Type: application/json" \
+  -H "X-Idempotency-Key: payin-merchant-123" \
+  -d '{
+    "amount": "500000000",
+    "asset": "USDT",
+    "network": "trc20",
+    "provider": "quidax"
+  }'
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `amount` | Yes | Expected amount in 8-decimal minor units (`500000000` is 5 USDT) |
+| `asset` | Yes | The asset. `currency` is accepted as an alias and must match if you send both |
+| `network` | Yes | The chain |
+| `provider` | No | Used when no crypto wallet default is set for the asset |
+| `customer` | No | `email` and `name`, stored on the transaction only |
+| `metadata`, `callback_url` | No | Your own data and callback URL |
+
+### The `deposit` object
+
+Every crypto `pay_in` transaction, in API responses and webhooks, carries a `deposit` object that says where it was paid:
+
+```json
+"deposit": {
+  "type": "crypto_address",
+  "address_id": "a7f3c1e2-0000-4000-8000-000000000000",
+  "asset": "USDT",
+  "address": "TXexampleAddress000000000000000000",
+  "network": "trc20",
+  "destination_tag": "48213",
+  "tx_hash": "0xexamplehash0000000000000000000000000000"
+}
+```
+
+- `destination_tag` appears only on networks that need a memo or tag.
+- `wallet` (`merchant_wallet` or `customer_wallet`) appears when known, for example on merchant-wallet pay-ins.
+- `tx_hash` is the on-chain transaction hash. It appears once the deposit arrives.
+- `address_id` is the provider's address id. It's still returned but deprecated. Use `address`.
+
+### Send crypto to a wallet
+
+Crypto payouts use the same endpoint as every other payout, [`POST /v1/transactions/payout`](/api-reference), with `X-Idempotency-Key`. Set the asset as `currency` and a `crypto_wallet` destination with `address` and `network`. Amounts are in 8-decimal minor units.
+
+You can't set a dashboard default for crypto payouts, so always pass `provider: "quidax"`. Without it the request fails with `NO_ROUTE_FOUND`.
+
+```bash
+curl -X POST "https://api.capisum.com/v1/transactions/payout" \
+  -H "Authorization: Bearer cps_test_..." \
+  -H "Content-Type: application/json" \
+  -H "X-Idempotency-Key: payout-usdt-0001" \
+  -d '{
+    "amount": "250000000",
+    "currency": "USDT",
+    "provider": "quidax",
+    "destination": {
+      "type": "crypto_wallet",
+      "address": "TXexampleRecipient0000000000000000",
+      "network": "trc20"
+    }
+  }'
+```
+
+For networks that need a memo, put it in `destination.destination_tag`. The payout funds come from your Quidax wallet for that asset. For statuses, retries and the full field list, see [Send money](/services/send-money).
+
+## Lifecycle
+
+A deposit becomes a `pay_in` transaction when the provider reports it:
+
+| Status | Meaning |
+| --- | --- |
+| `processing` | The deposit was reported, but Capisum couldn't yet find it in the provider's records. It stays here until the provider confirms it. |
+| `settled` | The provider confirmed the deposit. Capisum sends `transaction.settled`. |
+| `failed` | The provider reported the deposit as failed. Capisum sends `transaction.failed`. |
+
+Before marking a deposit settled, Capisum checks it against the provider's own records where the provider supports it. Each deposit is recorded once: repeats of the same provider event or the same on-chain hash don't create a second transaction.
+
+A merchant-wallet pay-in is created as `pending`, moves to `processing` when Capisum returns the address, and moves to `settled` or `failed` when the provider reports the deposit.
+
+Crypto payouts follow the payout lifecycle (`queued`, `processing`, `completed`, `failed`, `manual_review`). See [Send money](/services/send-money#lifecycle).
+
+## Errors
+
+| Code | When it happens | What to do |
+| --- | --- | --- |
+| `VALIDATION_ERROR` | `network` is missing, `amount` was sent for a `crypto_address`, the customer has no email, or the asset isn't supported by the provider | Fix the request or set `email` on the customer |
+| `NOT_FOUND` | The customer or destination doesn't exist in this environment | Check the id and your API key's environment |
+| `NO_ROUTE_FOUND` | No crypto wallet default for the asset and no `provider` in the request (or a crypto payout without `provider`) | Set a default in the dashboard or pass `provider` |
+| `PROVIDER_NOT_CONNECTED` | The default or requested provider isn't connected in this environment | Connect it, or change the default |
+| `UNSUPPORTED_OPERATION` | The provider can't issue this kind of destination | Use a crypto provider (`quidax` or `bitnob`) |
+| `VALIDATION_ERROR` | `X-Idempotency-Key` is missing or malformed on a merchant-wallet pay-in or payout | Send a unique key per request |
+| `PROVIDER_ERROR` | The provider rejected the request, for example an unsupported network for the asset | Read `message` and `details`. Check `retryable` before retrying |
+
+See [Errors](/guides/errors) for the response format.
+
+## Webhooks
+
+| Event | When |
+| --- | --- |
+| `transaction.settled` | A deposit is confirmed |
+| `transaction.failed` | A deposit is reported as failed |
+| `payout.initiated`, `payout.completed`, `payout.failed`, `payout.review_required` | Crypto payout milestones. See [Send money](/services/send-money#webhooks) |
+
+```json
+{
+  "event": "transaction.settled",
+  "transaction_id": "3f1b6c2e-8a4d-4f7e-9b1c-2d5e6f7a8b9c",
+  "reference": "txn_4b7e9c1a2d3f5e6a7b8c9d0e",
+  "status": "settled",
+  "data": {
+    "id": "3f1b6c2e-8a4d-4f7e-9b1c-2d5e6f7a8b9c",
+    "type": "pay_in",
+    "status": "settled",
+    "amount": 1000000000,
+    "currency": "USDT",
+    "provider": "quidax",
+    "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e01",
+    "pay_in_destination_id": "pid_9a4c2f7b1e8d0a3c5b6f2e11",
+    "deposit": {
+      "type": "crypto_address",
+      "address_id": "a7f3c1e2-0000-4000-8000-000000000000",
+      "asset": "USDT",
+      "address": "TXexampleAddress000000000000000000",
+      "network": "trc20",
+      "tx_hash": "0xexamplehash0000000000000000000000000000"
+    },
+    "environment": "staging"
+  }
+}
+```
+
+The payload is trimmed. Verify `X-Capisum-Signature` on every delivery as described in [Webhooks](/guides/webhooks).
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Send money" icon="paper-plane" href="/services/send-money">
+    Payout fields, statuses and retries, including crypto wallets.
+  </Card>
+  <Card title="Routing" icon="route" href="/services/routing">
+    Set a crypto wallet default per asset.
+  </Card>
+  <Card title="Provider connections" icon="plug" href="/services/provider-connections">
+    Connect Quidax or Bitnob to your workspace.
+  </Card>
+  <Card title="Webhooks" icon="bell" href="/guides/webhooks">
+    Receive and verify transaction events.
+  </Card>
+</Columns>

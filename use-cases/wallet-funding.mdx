@@ -1,0 +1,318 @@
+---
+title: "Fund digital wallets with virtual accounts"
+sidebarTitle: "Wallet funding"
+description: "Give every user a permanent Virtual Account, and credit their in-app wallet when a transfer into it settles."
+keywords: ["wallet funding", "digital wallet", "top up", "virtual account", "permanent account", "pay-in destination", "transaction.settled", "BVN", "NGN", "Fincra", "Flutterwave", "Paystack", "PalmPay"]
+icon: "wallet"
+---
+
+This guide is for fintechs, marketplaces and apps that keep an in-app wallet balance for their users. By the end, each user has their own permanent bank account number, and your app credits their wallet automatically, exactly once, whenever they transfer money into it.
+
+## The problem
+
+Your users want to top up their wallet with an ordinary bank transfer. Asking them to quote a reference in the narration fails often, and matching anonymous transfers to users by hand doesn't scale.
+
+With Capisum you give each user a dedicated, permanent Virtual Account issued by a provider you connect (Fincra, Flutterwave, Paystack or PalmPay). Every transfer into that account arrives as a `pay_in` transaction that already carries the user's Capisum `customer_id` and the account's `pay_in_destination_id`. You credit the user when you receive `transaction.settled`.
+
+<Info>
+  **The money stays in your provider account.** Transfers land in **your** account with the provider that issued the Virtual Account. Capisum is software: it never holds funds. The "wallet" your users see is your own ledger, and you are responsible for it. Withdrawals from that ledger are payouts from your provider balance. See [Send money](/services/send-money).
+</Info>
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as Your app
+    participant C as Capisum
+    participant P as Provider
+    A->>C: POST /v1/customers (at signup)
+    C->>P: Create provider customer
+    A->>C: POST /v1/pay-in-destinations (bank_account, no amount)
+    C->>P: Issue permanent Virtual Account
+    C-->>A: Account number, bank name, account name
+    A-->>U: Show account details in the app
+    U->>P: Bank transfer into the account
+    P->>C: Provider webhook
+    C->>P: Confirm the deposit
+    C->>A: transaction.settled (customer_id, amount)
+    A->>A: Credit the wallet once, keyed on transaction_id
+```
+
+## Before you start
+
+- A Capisum workspace and a sandbox API key (`cps_test_…`). See [Authentication](/authentication).
+- At least one Virtual Account provider connected in the dashboard for the same environment as your key. The provider approves your business, runs its own checks and holds the funds. See [Provider connections](/services/provider-connections) and [Getting your provider accounts](/guides/provider-onboarding).
+- The provider's webhook pointed at the Capisum webhook URL the dashboard shows. Capisum only learns about deposits from these provider webhooks.
+- Your own webhook endpoint configured in the dashboard, with its signing secret stored on your server. See [Webhooks](/guides/webhooks).
+- A **Virtual Account default** for the currency in the dashboard, or a `provider` you send on each request. A dashboard default always wins over the request `provider`. See [Routing](/services/routing).
+- The identity data your provider needs for a permanent account (see the next section), collected during your own signup or KYC.
+- A wallet ledger in your own database with a unique constraint on the Capisum transaction ID, so a deposit can only be credited once.
+
+## Supported providers
+
+Permanent Virtual Accounts are available from these providers:
+
+| Provider | `provider` | Currencies | What a permanent account needs |
+| --- | --- | --- | --- |
+| Fincra | `fincra` | NGN, GHS, KES | NGN: `metadata.bvn` (11 digits). GHS and KES: no BVN. Business customers need a `name`. |
+| Flutterwave | `flutterwave` | NGN | Customer `email`, plus `metadata.bvn` or `metadata.nin` (11 digits) |
+| Paystack | `paystack` | NGN | Customer `email`. BVN only for some business categories, as Paystack decides. |
+| PalmPay | `palmpay` | NGN | Customer `name`, plus `metadata.bvn` or `metadata.nin` (11 digits). Business customers need `metadata.cac_number`. |
+
+All accounts use the `bank_transfer` rail. USD, EUR and GBP Virtual Accounts are not supported. Capisum uses `bvn`, `nin` and `cac_number` once to open the account and never stores or returns them. Provider-side settings such as IP allowlists and notify URLs are listed in [Virtual accounts](/services/virtual-accounts#provider-requirements).
+
+## Build it
+
+<Steps>
+  <Step title="Create a customer when the user signs up">
+    Call [`POST /v1/customers`](/api-reference) once per user. Put your own user ID in `reference`: a repeated request with the same `reference` returns the existing customer, so retries are safe. Send `currency` so your Virtual Account default applies, or `provider`. Without either, the request fails with `NO_ROUTE_FOUND`.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/customers" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "type": "individual",
+        "name": "Ada Okafor",
+        "email": "ada@example.com",
+        "phone": "+2348012345678",
+        "country": "NG",
+        "currency": "NGN",
+        "reference": "user_1042"
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+        "type": "individual",
+        "name": "Ada Okafor",
+        "email": "ada@example.com",
+        "reference": "user_1042",
+        "provider": "flutterwave",
+        "requirements": {
+          "can_create_destination": true,
+          "due": [],
+          "next_action": "none"
+        },
+        "environment": "staging",
+        "created_at": "2026-12-17T09:30:00.000Z"
+      },
+      "meta": { "request_id": "req_7a1c9e2f", "timestamp": "2026-12-17T09:30:00.000Z" }
+    }
+    ```
+
+    **Store** the `cus_…` ID against your user. You can always find it again with `GET /v1/customers?reference=user_1042`.
+  </Step>
+  <Step title="Issue the user's permanent Virtual Account">
+    Call [`POST /v1/pay-in-destinations`](/api-reference) with `type: "bank_account"` and **no** `amount`. Leaving out `amount` makes the account permanent and reusable for any amount. Pass identity numbers in `metadata`.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+        "type": "bank_account",
+        "currency": "NGN",
+        "provider": "flutterwave",
+        "metadata": { "bvn": "12345678901" }
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "pid_8b7e6d5c4b3a2f1e0d9c8b",
+        "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+        "type": "bank_account",
+        "currency": "NGN",
+        "status": "active",
+        "reusable": true,
+        "provider": "flutterwave",
+        "details": {
+          "account_number": "7824822527",
+          "bank_name": "WEMA BANK",
+          "account_name": "Ada Okafor"
+        },
+        "rails": ["bank_transfer"],
+        "environment": "staging",
+        "created_at": "2026-12-17T09:31:00.000Z"
+      },
+      "meta": { "request_id": "req_2d8b4f61", "timestamp": "2026-12-17T09:31:00.000Z" }
+    }
+    ```
+
+    **Store** the `pid_…` ID and `details` against the user. Repeating the request for the same customer, provider, type and currency returns the existing active account instead of creating a second one. If the dashboard default for the currency later points at a different provider, the same request creates a new account on that provider, so keep showing the account you stored.
+  </Step>
+  <Step title="Show the account details in your app">
+    Display `details.account_number`, `details.bank_name` and `details.account_name` (and `details.bank_code` when the provider returns one) on the user's "Add money" screen. Read them from your own database: creating the account again is not needed.
+
+    To check what Capisum holds for a user, call [`GET /v1/pay-in-destinations`](/api-reference) with `customer_id`, `type=bank_account` and `status=active`.
+  </Step>
+  <Step title="Credit the wallet on transaction.settled">
+    When the user transfers money, the provider notifies Capisum, Capisum confirms the deposit with the provider and sends you `transaction.settled`. Every transfer is its own `pay_in` transaction.
+
+    Find the user with `data.customer_id` (or `data.pay_in_destination_id`), then credit `data.amount` in `data.currency` in one database transaction that also records `transaction_id`. Because the ledger has a unique constraint on that ID, a duplicate event can't credit twice. The code is in [Handle webhooks](#handle-webhooks).
+
+    <Note>
+      `data.amount` is what the provider reports as received, in minor units (kobo for NGN). Destination `metadata` is not copied onto deposit transactions, so match on `customer_id` or `pay_in_destination_id`, not on your own metadata keys.
+    </Note>
+  </Step>
+  <Step title="Reconcile">
+    Webhooks can be delayed. Run a periodic job that lists recent settled deposits and credits any you missed, using the same idempotent credit function:
+
+    ```bash
+    curl "https://api.capisum.com/v1/transactions?type=pay_in&status=settled&created_after=2026-12-17T00:00:00Z&limit=100" \
+      -H "Authorization: Bearer cps_test_..."
+    ```
+
+    ```json Response
+    {
+      "data": [
+        {
+          "id": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01",
+          "type": "pay_in",
+          "status": "settled",
+          "amount": 250000,
+          "currency": "NGN",
+          "provider": "flutterwave",
+          "reference": "txn_5e4d3c2b1a0f9e8d7c6b5a",
+          "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+          "pay_in_destination_id": "pid_8b7e6d5c4b3a2f1e0d9c8b"
+        }
+      ],
+      "limit": 100,
+      "hasMore": false,
+      "nextCursor": null,
+      "prevCursor": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01"
+    }
+    ```
+
+    Page through with `starting_after`. See [Pagination](/guides/pagination). The list has no `customer_id` filter: filter on `customer_id` in your code, or use `search` with the customer's email or name.
+
+    If a user says they paid and you only see a `processing` transaction, call [`POST /v1/transactions/{id}/verify`](/api-reference). Capisum asks the provider for the current status and returns the updated transaction with `verification.status` (`verified` or `pending`). Changes made by verify come back in the response, not as a webhook, so run your credit function on the result when `status` is `settled`.
+  </Step>
+</Steps>
+
+## Handle webhooks
+
+| Event | When | What to do |
+| --- | --- | --- |
+| `transaction.settled` | A transfer into the account is confirmed | Credit the wallet once |
+| `transaction.failed` | The provider reports the deposit as failed | Don't credit. Log it. |
+| `transaction.refunded` | The provider reports a settled deposit as reversed | Reverse the credit in your ledger, once |
+
+Creating a customer or an account sends no webhook, and neither does a deposit that is still `processing`.
+
+```json transaction.settled (trimmed)
+{
+  "event": "transaction.settled",
+  "transaction_id": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01",
+  "reference": "txn_5e4d3c2b1a0f9e8d7c6b5a",
+  "status": "settled",
+  "data": {
+    "id": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01",
+    "type": "pay_in",
+    "status": "settled",
+    "amount": 250000,
+    "currency": "NGN",
+    "provider": "flutterwave",
+    "provider_reference": "FLW-MOCK-8f2a1c",
+    "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+    "pay_in_destination_id": "pid_8b7e6d5c4b3a2f1e0d9c8b",
+    "deposit": {
+      "type": "bank_account",
+      "account_number": "7824822527",
+      "account_name": "Ada Okafor",
+      "bank_name": "WEMA BANK",
+      "currency": "NGN"
+    },
+    "customer_email": "ada@example.com",
+    "customer_name": "Ada Okafor",
+    "environment": "staging"
+  }
+}
+```
+
+Capisum signs each delivery with HMAC-SHA256 over `{X-Capisum-Timestamp}.{raw body}` using your endpoint's signing secret, and sends the hex digest in `X-Capisum-Signature`. Payloads have no separate event ID, so dedupe on `event` plus `transaction_id`. A retry of the same delivery keeps its `X-Capisum-Delivery-Id`.
+
+```javascript
+import { createServer } from "node:http";
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const SECRET = process.env.CAPISUM_WEBHOOK_SECRET;
+
+function isValid(rawBody, signature = "", timestamp = "") {
+  const expected = createHmac("sha256", SECRET).update(`${timestamp}.${rawBody}`).digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+createServer(async (req, res) => {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+
+  if (!isValid(raw, req.headers["x-capisum-signature"], req.headers["x-capisum-timestamp"])) {
+    res.writeHead(401).end();
+    return;
+  }
+
+  const { event, transaction_id, data } = JSON.parse(raw);
+
+  // Your code: each function runs in one DB transaction and is a no-op if
+  // (event, transaction_id) is already recorded (unique constraint).
+  if (event === "transaction.settled" && data.type === "pay_in") {
+    await creditWallet({ customerId: data.customer_id, amount: data.amount, currency: data.currency, transactionId: transaction_id });
+  } else if (event === "transaction.refunded" && data.type === "pay_in") {
+    await reverseCredit({ transactionId: transaction_id });
+  }
+
+  res.writeHead(200).end();
+}).listen(8080);
+```
+
+Return `2xx` quickly. Capisum retries other responses up to 5 times with exponential backoff. See [Webhooks](/guides/webhooks).
+
+## Handle errors
+
+All errors use the standard [error shape](/guides/errors).
+
+| What happened | Code and status | What your app should do |
+| --- | --- | --- |
+| No default for the currency and no `provider` sent | `NO_ROUTE_FOUND` (404) | Set a Virtual Account default in the dashboard, or send `provider` |
+| The default or requested provider isn't connected in this environment | `PROVIDER_NOT_CONNECTED` (400) | Connect it, or use the API key for the environment where it is connected |
+| Missing BVN or NIN, missing customer `email`, or another provider rule | `VALIDATION_ERROR` (400) | Ask the user for the missing data named in `message`, then retry |
+| The provider can't issue an account in this currency | `UNSUPPORTED_CURRENCY` (400) | Use a provider from [Supported providers](#supported-providers) |
+| The provider rejected the request, or failed on its side | `PROVIDER_ERROR` (400 or 502) | Read `message`. Fix provider settings for a 400, retry a 502 later |
+| The provider didn't answer in time | `PROVIDER_TIMEOUT` (502) | Before retrying, call `GET /v1/pay-in-destinations?customer_id=…` and reuse an active account if one exists |
+| The customer request was retried | None | The same `reference` returns the existing customer |
+| The account request was retried after it succeeded | None | The existing active account is returned |
+| The same webhook arrives twice | None | Your unique constraint on `(event, transaction_id)` makes the second one a no-op. Return `2xx`. |
+| A user paid but no webhook arrived | Transaction is `processing` or missing | Run the reconciliation job, or `POST /v1/transactions/{id}/verify` |
+| Too many requests | `RATE_LIMIT_EXCEEDED` (429) | Back off and retry |
+
+## Go live
+
+- Connect your live provider accounts in the dashboard under **Live**, and set the Virtual Account default for each currency there.
+- Point each live provider's webhook at the live Capisum webhook URL, and complete its provider-side setup (IP allowlist `209.71.85.56` for Fincra and Flutterwave, notify URL for PalmPay). See [Getting your provider accounts](/guides/provider-onboarding).
+- Configure your live webhook endpoint and store its signing secret separately from the sandbox one.
+- Switch to a `cps_live_…` key. Sandbox customers and accounts don't exist in live, so create them again.
+- Make sure the wallet ledger's unique constraint and the reconciliation job are running.
+- Make one small real transfer into a live account and check the wallet is credited once.
+
+## API reference
+
+- [`POST /v1/customers`](/api-reference): create a customer
+- [`GET /v1/customers`](/api-reference): find a customer by `reference` or `email`
+- [`POST /v1/pay-in-destinations`](/api-reference): issue a permanent Virtual Account
+- [`GET /v1/pay-in-destinations`](/api-reference): list a customer's accounts
+- [`GET /v1/pay-in-destinations/{id}`](/api-reference): fetch one account
+- [`GET /v1/transactions`](/api-reference): list deposits for reconciliation
+- [`GET /v1/transactions/{id}`](/api-reference): fetch one deposit
+- [`POST /v1/transactions/{id}/verify`](/api-reference): re-check a deposit with the provider
+
+Related: [Virtual accounts](/services/virtual-accounts), [Collect payments](/services/collect-payments), [Webhooks](/guides/webhooks).

@@ -1,0 +1,343 @@
+---
+title: "Collect payments"
+sidebarTitle: "Collect payments"
+description: "Receive bank transfers into Virtual Accounts and crypto deposits into wallet addresses, then track every deposit as a pay_in transaction."
+keywords: ["collect payments", "pay-in", "pay_in", "deposit", "transaction.settled", "merchant wallet", "bank transfer", "crypto deposit", "verify transaction", "transactions"]
+icon: "hand-holding-dollar"
+---
+
+Capisum collects money in two ways today: **bank transfers** into [Virtual Accounts](/services/virtual-accounts) and **crypto deposits** into wallet addresses ([Crypto payments](/services/crypto-payments)). Either way, the money lands in your own account with the provider you connected, and Capisum records each deposit as a `pay_in` transaction. You follow those transactions with webhooks (`transaction.settled`) and with [`GET /v1/transactions`](/api-reference), [`GET /v1/transactions/{id}`](/api-reference), [`GET /v1/transactions/ref/{reference}`](/api-reference) and [`POST /v1/transactions/{id}/verify`](/api-reference).
+
+## Availability
+
+| Capability | Status |
+| --- | --- |
+| Bank transfers into Virtual Accounts (`POST /v1/pay-in-destinations`, `type: bank_account`) | Available |
+| Crypto deposits to a customer address (`POST /v1/pay-in-destinations`, `type: crypto_address`) | Available |
+| Crypto deposits to your own wallet (`POST /v1/transactions/pay-in/merchant-wallet`) | Available |
+| List, look up and re-verify transactions | Available |
+| Moving Quidax customer deposits to your main Quidax account | Available as a dashboard setting, not through the API |
+| Cards and hosted checkout | Planned |
+| Refunds | Planned |
+
+<Note>
+  **Planned:** card payments and hosted checkout pages, and refunds. Neither is available today: there is no card or checkout endpoint, and the API has no refund endpoint. Return money to a payer with a [payout](/services/send-money) or from your provider's own dashboard.
+</Note>
+
+## Providers and countries
+
+| Method | Provider | `provider` | Currencies or assets |
+| --- | --- | --- | --- |
+| Bank transfer | Fincra | `fincra` | NGN (Nigeria), GHS (Ghana), KES (Kenya) |
+| Bank transfer | Flutterwave | `flutterwave` | NGN (Nigeria) |
+| Bank transfer | Paystack | `paystack` | NGN (Nigeria) |
+| Bank transfer | PalmPay | `palmpay` | NGN (Nigeria) |
+| Crypto deposit | Quidax | `quidax` | USDT, USDC, BTC, ETH, SOL, XLM |
+| Crypto deposit | Bitnob | `bitnob` | BTC, USDT, USDC |
+
+Per-provider account rules (permanent or temporary accounts, BVN, networks) are on [Virtual accounts](/services/virtual-accounts#provider-requirements) and [Crypto payments](/services/crypto-payments).
+
+## Before you start
+
+- **A connected provider account** in the same environment as your API key. The provider approves your business, holds the funds and settles them to you. Capisum never holds money. See [Provider connections](/services/provider-connections).
+- **The provider's webhook pointed at Capisum.** Capisum only learns about deposits from provider webhooks, so paste the Capisum webhook URL from the dashboard into each provider's portal.
+- **Your webhook endpoint** configured in the dashboard for the environment. See [Webhooks](/guides/webhooks).
+- **A provider choice:** a dashboard default for the currency or asset (Virtual Account default for fiat, crypto wallet default for an asset), or `provider` on the request. A default always wins over `provider`. See [Routing](/services/routing).
+
+## Provider requirements
+
+Collecting money depends on settings in your provider account, not in Capisum:
+
+- **Webhooks:** each provider must send its webhooks to your Capisum webhook URL. Without them, deposits never appear in Capisum.
+- **Temporary Virtual Accounts:** Paystack and Fincra must enable Pay with Transfer, and PalmPay must enable Pay with Bank Transfer.
+- **IP allowlists:** Fincra and Flutterwave (and PalmPay live) need `209.71.85.56` on their allowlist.
+- **PalmPay permanent accounts:** set the virtual account notify URL in the PalmPay portal to your Capisum PalmPay webhook URL.
+
+See [Getting your provider accounts](/guides/provider-onboarding) for the full checklist per provider.
+
+## Make a request
+
+### Receive a bank transfer or crypto deposit
+
+<Steps>
+  <Step title="Give the payer somewhere to pay">
+    Create a customer and a destination for them: a `bank_account` Virtual Account ([Virtual accounts](/services/virtual-accounts)) or a `crypto_address` ([Crypto payments](/services/crypto-payments)). Show the payer the destination's `details`.
+  </Step>
+  <Step title="The payer sends money">
+    The provider credits your provider account and sends Capisum a webhook. Capisum matches it to the destination, confirms the deposit with the provider, and creates a `pay_in` transaction linked to the customer (`customer_id`) and the destination (`pay_in_destination_id`).
+  </Step>
+  <Step title="You receive a webhook">
+    Capisum sends `transaction.settled` (or `transaction.failed`) to your endpoint. Credit the customer once, keyed on `transaction_id`.
+  </Step>
+</Steps>
+
+Each deposit is recorded once, even if the provider sends its webhook several times. Repeat payments into a permanent account or reusable crypto address each create a new transaction.
+
+### Receive crypto into your own wallet
+
+[`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference) asks the provider for a deposit address on **your own** provider account (not a customer sub-account) and returns a `pay_in` transaction that tracks one expected deposit. Use it when there is no customer to attribute the money to. For customers, use a `crypto_address` destination instead.
+
+Send `X-Idempotency-Key` (1–128 letters, digits, `_` or `-`). Repeating a key returns the transaction created the first time. See [Idempotency](/guides/idempotency).
+
+```bash
+curl -X POST "https://api.capisum.com/v1/transactions/pay-in/merchant-wallet" \
+  -H "Authorization: Bearer cps_test_..." \
+  -H "Content-Type: application/json" \
+  -H "X-Idempotency-Key: invoice-2201-usdt" \
+  -d '{
+    "amount": "500000000",
+    "asset": "USDT",
+    "network": "trc20",
+    "provider": "quidax",
+    "metadata": { "invoice_id": "2201" }
+  }'
+```
+
+```json Response
+{
+  "data": {
+    "id": "7d2e9c1a-4b5f-4e8a-9c3d-2f1e0a9b8c7d",
+    "type": "pay_in",
+    "status": "processing",
+    "amount": 500000000,
+    "currency": "USDT",
+    "provider": "quidax",
+    "reference": "txn_9c8b7a6f5e4d3c2b1a0f9e",
+    "provider_reference": "addr_3k2j1h0g9f",
+    "customer_id": null,
+    "pay_in_destination_id": null,
+    "deposit": {
+      "type": "crypto_address",
+      "address_id": "addr_3k2j1h0g9f",
+      "asset": "USDT",
+      "address": "TQ5nYdV3m2Xb8sP4rK7wZ1cH6jL9eF0aGu",
+      "network": "trc20",
+      "wallet": "merchant_wallet"
+    },
+    "failure": null,
+    "metadata": { "invoice_id": "2201" },
+    "environment": "staging",
+    "created_at": "2026-12-17T11:00:00.000Z",
+    "updated_at": "2026-12-17T11:00:01.000Z"
+  }
+}
+```
+
+| Field | Notes |
+| --- | --- |
+| `amount` | Required. The amount you expect, in the asset's minor units, as a string or number. See [Crypto payments](/services/crypto-payments) for units. |
+| `asset` or `currency` | The crypto asset, for example `USDT`. If you send both, they must match. |
+| `network` | Required for Quidax assets, for example `trc20`, `erc20`, `bep20` or `bitcoin` |
+| `provider` | `quidax` or `bitnob`. Optional when a crypto wallet default exists for the asset. |
+| `customer` | Optional `email` and `name`, stored on the transaction for your records only |
+| `metadata` | Your own key-value data, returned on the transaction and in webhooks |
+
+What happens:
+
+1. Capisum creates the transaction as `pending` and picks the provider (dashboard default for the asset, else `provider`).
+2. It asks the provider for a deposit address. On success the transaction moves to `processing` and `deposit` holds the address. If the provider generates the address later, `deposit.address` fills in once the provider reports it: fetch the transaction again.
+3. If the provider call fails, the transaction becomes `failed` and the request returns the error.
+4. When the deposit arrives, the transaction moves to `settled` and you receive `transaction.settled`. A deposit smaller than `amount` does not settle the transaction.
+
+Fiat providers (Fincra, Flutterwave, Paystack, PalmPay) do not support this endpoint. Use Virtual Accounts for fiat.
+
+### Find transactions
+
+```bash
+curl "https://api.capisum.com/v1/transactions?type=pay_in&status=settled&environment=staging&limit=20" \
+  -H "Authorization: Bearer cps_test_..."
+```
+
+```json Response
+{
+  "data": [
+    {
+      "id": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01",
+      "type": "pay_in",
+      "status": "settled",
+      "amount": 250000,
+      "currency": "NGN",
+      "provider": "paystack",
+      "reference": "txn_5e4d3c2b1a0f9e8d7c6b5a",
+      "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+      "pay_in_destination_id": "pid_1a2b3c4d5e6f7a8b9c0d1e"
+    }
+  ],
+  "limit": 20,
+  "hasMore": false,
+  "nextCursor": null,
+  "prevCursor": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01"
+}
+```
+
+[`GET /v1/transactions`](/api-reference) query parameters:
+
+| Parameter | Notes |
+| --- | --- |
+| `type` | `pay_in` for collections (also `payout`, `refund`, `onramp`, `offramp`, `conversion`) |
+| `status` | `pending`, `processing`, `authorized`, `settled`, `failed`, `cancelled`, `refunded` |
+| `status_group` | `successful`, `pending`, `review`, `failed`, `refunded`. Overrides `status`. |
+| `provider` | Provider slug |
+| `search` | Matches `reference`, customer email, customer name or provider reference |
+| `created_after` | ISO 8601 date-time |
+| `environment` | Optional. The list always covers the API key's environment only. If you send it, it must match the key's environment, or the call fails with `400 VALIDATION_ERROR`. |
+| `limit`, `starting_after`, `ending_before` | Cursor pagination, `limit` 1–100 (default 20). See [Pagination](/guides/pagination). |
+
+Fetch one transaction:
+
+- [`GET /v1/transactions/{id}`](/api-reference) by Capisum transaction ID.
+- [`GET /v1/transactions/ref/{reference}`](/api-reference) by Capisum `reference` (`txn_…`), the provider's reference, or, for crypto, the deposit address or address ID. Limited to the API key's environment.
+
+### Re-check a transaction with the provider
+
+[`POST /v1/transactions/{id}/verify`](/api-reference) asks the provider for the transaction's current status and updates the Capisum transaction if it changed. Use it when you suspect a missed webhook.
+
+```bash
+curl -X POST "https://api.capisum.com/v1/transactions/2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01/verify" \
+  -H "Authorization: Bearer cps_test_..."
+```
+
+The response is the transaction plus `verification.status`: `verified` when the provider reports a final outcome (`settled`, `completed`, `failed` or `cancelled`), or `pending` when it is still in progress. A transaction with no provider reference yet returns `TRANSACTION_NOT_FOUND`.
+
+### The `deposit` object
+
+Every `pay_in` transaction says where it was paid in `deposit`:
+
+<Tabs>
+  <Tab title="Virtual Account">
+    ```json
+    "deposit": {
+      "type": "bank_account",
+      "account_number": "1260279736",
+      "account_name": "PAYSTACK CHECKOUT",
+      "bank_name": "Test Bank",
+      "currency": "NGN"
+    }
+    ```
+  </Tab>
+  <Tab title="Crypto">
+    ```json
+    "deposit": {
+      "type": "crypto_address",
+      "address_id": "addr_3k2j1h0g9f",
+      "asset": "USDT",
+      "address": "TQ5nYdV3m2Xb8sP4rK7wZ1cH6jL9eF0aGu",
+      "network": "trc20",
+      "wallet": "merchant_wallet",
+      "tx_hash": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+`destination_tag` appears for assets that use one. Older Virtual Account transactions can have `deposit: null`.
+
+### Moving Quidax deposits to your main account
+
+Crypto addresses for customers on Quidax live on sub-accounts inside your Quidax account. You can turn on **sweep to main account** in the dashboard under **Providers → Quidax → Pay-ins**. It is off by default. When it is on, Capisum moves each settled deposit from the sub-account to your main Quidax account. Both accounts are yours. This setting is not part of the API and does not change the `pay_in` transaction or its webhooks.
+
+## Lifecycle
+
+A `pay_in` transaction uses these statuses:
+
+| Status | Meaning |
+| --- | --- |
+| `pending` | Created; the provider has not been called yet (merchant wallet only) |
+| `processing` | Waiting for the money: a merchant-wallet address is issued, or a deposit was reported but the provider has not confirmed it yet |
+| `settled` | The deposit is confirmed. Final for collection. |
+| `failed` | The provider reported the deposit as failed, or a merchant-wallet address could not be created |
+| `refunded` | The provider reported a settled deposit as reversed |
+
+```text
+pending → processing → settled → (refunded)
+                    ↘ failed
+```
+
+What triggers each change:
+
+- **Deposits into a destination** are created straight from the provider's webhook. Before marking a deposit `settled`, Capisum looks it up with the provider. If the provider can't find it yet, the transaction is held as `processing` until a later webhook or [verify](#re-check-a-transaction-with-the-provider) confirms it. If the provider offers no lookup, the signed webhook is trusted.
+- **Merchant-wallet transactions** follow the steps in [Receive crypto into your own wallet](#receive-crypto-into-your-own-wallet).
+- `settled` and `failed` are final for collection. Status never moves backwards.
+
+## Errors
+
+All errors use the standard [error shape](/guides/errors).
+
+| Code | HTTP | When | What to do |
+| --- | --- | --- | --- |
+| `VALIDATION_ERROR` | 400 | Invalid body or query, missing or malformed `X-Idempotency-Key`, missing `network` for a Quidax asset, `asset` and `currency` that differ | Fix the field named in `message` or `details` |
+| `NO_ROUTE_FOUND` | 404 | No default for the currency or asset, and no `provider` sent | Set a default in the dashboard or send `provider` |
+| `PROVIDER_NOT_CONNECTED` | 400 | The default or requested provider is not connected in this environment | Connect it, or use the matching API key |
+| `UNSUPPORTED_OPERATION` | 400 | The provider cannot do this (for example a fiat provider on the merchant-wallet endpoint, or verify on a provider without lookups) | Use a supported provider |
+| `TRANSACTION_NOT_FOUND` | 404 | Unknown transaction ID or reference, or a transaction with no provider reference to verify | Check the ID and environment |
+| `NOT_FOUND` | 404 | The provider has no record of the transaction (verify) | Wait for the provider, then try again |
+| `PROVIDER_TIMEOUT` | 502 | The provider did not answer in time (verify) | Retry later |
+| `PROVIDER_ERROR` | 400 | The provider returned an error (verify) | Read `message`; retry if `retryable` is `true` |
+| `VALIDATION_ERROR`, `UNSUPPORTED_CURRENCY`, `PROVIDER_ERROR` | 400 or 502 | The provider rejected the merchant-wallet address request. The transaction is marked `failed`. | Read `message`, check the asset, network and provider settings, then retry with a new `X-Idempotency-Key` |
+| `INVALID_STATUS_TRANSITION` | 409 | The provider's status would move the transaction backwards (verify) | Fetch the transaction; it already has a later status |
+
+For destination errors (missing BVN, unsupported currency), see [Virtual accounts](/services/virtual-accounts#errors) and [Crypto payments](/services/crypto-payments).
+
+## Webhooks
+
+| Event | When | `status` |
+| --- | --- | --- |
+| `transaction.settled` | A pay-in reaches `settled` | `settled` |
+| `transaction.failed` | A pay-in reaches `failed` | `failed` |
+| `transaction.refunded` | The provider reports a settled pay-in as reversed | `refunded` |
+
+Creating a destination or a merchant-wallet address does not send a webhook, and neither does a move to `processing`. Changes made by `POST /v1/transactions/{id}/verify` are returned in the response.
+
+```json
+{
+  "event": "transaction.settled",
+  "transaction_id": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01",
+  "reference": "txn_5e4d3c2b1a0f9e8d7c6b5a",
+  "status": "settled",
+  "data": {
+    "id": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01",
+    "type": "pay_in",
+    "status": "settled",
+    "amount": 250000,
+    "currency": "NGN",
+    "provider": "paystack",
+    "reference": "txn_5e4d3c2b1a0f9e8d7c6b5a",
+    "provider_reference": "4099260516",
+    "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+    "pay_in_destination_id": "pid_1a2b3c4d5e6f7a8b9c0d1e",
+    "deposit": {
+      "type": "bank_account",
+      "account_number": "1260279736",
+      "account_name": "PAYSTACK CHECKOUT",
+      "bank_name": "Test Bank",
+      "currency": "NGN"
+    },
+    "failure": null,
+    "metadata": {},
+    "customer_email": "ada@example.com",
+    "customer_name": "Ada Okafor",
+    "environment": "staging",
+    "created_at": "2026-12-17T10:05:00.000Z",
+    "updated_at": "2026-12-17T10:05:00.000Z"
+  }
+}
+```
+
+The payload is trimmed; `data` is the full transaction as returned by `GET /v1/transactions/{id}`. Verify `X-Capisum-Signature` before you act on it. See [Webhooks](/guides/webhooks).
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Virtual accounts" icon="building-columns" href="/services/virtual-accounts">
+    Issue bank accounts for customers to pay into.
+  </Card>
+  <Card title="Crypto payments" icon="bitcoin" href="/services/crypto-payments">
+    Issue crypto deposit addresses.
+  </Card>
+  <Card title="Webhooks" icon="webhook" href="/guides/webhooks">
+    Verify signatures and handle retries.
+  </Card>
+  <Card title="Send money" icon="paper-plane" href="/services/send-money">
+    Pay out to bank accounts and wallets.
+  </Card>
+</Columns>

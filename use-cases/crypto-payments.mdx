@@ -1,0 +1,371 @@
+---
+title: "Accept crypto payments"
+sidebarTitle: "Crypto payments"
+description: "Let customers top up with crypto through a personal deposit address, or collect a one-off crypto payment for an order, through your own Quidax or Bitnob account."
+keywords: ["accept crypto", "crypto payments", "deposit address", "crypto top up", "crypto invoice", "merchant wallet", "USDT", "USDC", "BTC", "trc20", "Quidax", "Bitnob", "transaction.settled"]
+icon: "coins"
+---
+
+This guide is for businesses that want to accept stablecoins and other crypto, either as top-ups to a customer's balance or as payment for a specific order. By the end, you issue deposit addresses through your own Quidax or Bitnob account and credit or fulfil exactly once when Capisum confirms a deposit.
+
+## The problem
+
+Your customers want to pay in USDT or BTC, but tracking on-chain deposits yourself means running nodes, watching addresses and matching each transfer to a customer or an order.
+
+Capisum asks the crypto provider you connect for deposit addresses, listens to the provider's deposit webhooks, confirms each deposit with the provider and sends you `transaction.settled`. There are two patterns:
+
+| Pattern | Use it for | Endpoint |
+| --- | --- | --- |
+| **A. Customer deposit address** | Top-ups: one reusable address per customer and asset, any amount, any number of times | [`POST /v1/pay-in-destinations`](/api-reference) with `type: crypto_address` |
+| **B. One-off payment** | An invoice or order with an expected amount, no customer record needed | [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference) |
+
+<Info>
+  **The crypto stays in your provider account.** Deposits land in **your** Quidax or Bitnob account. Capisum is software: it never holds funds. Any balance you show your customers is your own ledger.
+</Info>
+
+<Note>
+  **Coming soon:** converting crypto to fiat or between assets. Capisum can't convert today, so deposits stay in the asset they were sent in. See [Currency conversion](/services/currency-conversion).
+</Note>
+
+## How it works
+
+```mermaid
+sequenceDiagram
+    participant U as Customer
+    participant A as Your app
+    participant C as Capisum
+    participant P as Quidax or Bitnob
+    A->>C: Request a deposit address (pattern A or B)
+    C->>P: Create address on your provider account
+    C-->>A: Address and network
+    A-->>U: Show address, network and any tag
+    U->>P: Send crypto on that network
+    P->>C: Deposit webhook
+    C->>P: Confirm the deposit
+    C->>A: transaction.settled
+    A->>A: Credit or fulfil once, keyed on transaction_id
+```
+
+## Before you start
+
+- A sandbox API key (`cps_test_…`). See [Authentication](/authentication).
+- Quidax or Bitnob connected in the dashboard for the same environment as your key. The provider onboards your business and holds the funds. See [Provider connections](/services/provider-connections) and [Getting your provider accounts](/guides/provider-onboarding).
+- The provider's webhook pointed at the Capisum webhook URL the dashboard shows. For Quidax, enable deposit events. Capisum only learns about deposits from these webhooks.
+- Your own webhook endpoint configured in the dashboard, with its signing secret stored on your server. See [Webhooks](/guides/webhooks).
+- A **crypto wallet default** for each asset in the dashboard, or a `provider` you send on each request. A dashboard default always wins over the request `provider`. See [Routing](/services/routing).
+- For pattern A, an `email` for every customer. Quidax and Bitnob both need one to issue a customer address.
+- A ledger or orders table in your own database with a unique constraint on the Capisum transaction ID.
+
+## Supported providers
+
+| Provider | `provider` | Assets | Pattern A | Pattern B |
+| --- | --- | --- | --- | --- |
+| Quidax | `quidax` | USDT, USDC, BTC, ETH, SOL, XLM | Yes | Yes |
+| Bitnob | `bitnob` | BTC, USDT, USDC | Yes | Yes |
+
+Send the chain as `network`. Capisum accepts these values and maps them to each provider's own name:
+
+| Provider | `network` values |
+| --- | --- |
+| Quidax | `trc20`, `erc20`, `bep20`, `btc` (or `bitcoin`), `solana`, `polygon`, `optimism`, `base`, `celo`, `stellar`, plus aliases such as `tron`, `ethereum`, `bsc`, `sol`, `matic` and `xlm` |
+| Bitnob | `bitcoin` (or `btc`), `trc20` (or `tron`), `erc20` (or `ethereum`), `bep20` (or `bsc`), `solana` (or `spl`), `base`, `polygon`, `arbitrum`, `optimism`, `avalanche`, `stellar` |
+
+Your provider decides which networks it offers for each asset. An unsupported pair fails with the provider's error.
+
+Crypto amounts are in **8-decimal minor units**: `500000000` is 5 USDT, `100000` is 0.001 BTC.
+
+## Build it
+
+### Pattern A: a deposit address per customer
+
+<Steps>
+  <Step title="Create a customer">
+    Call [`POST /v1/customers`](/api-reference) once per user, with an `email`, your user ID as `reference` (a repeated `reference` returns the same customer) and the asset as `currency` so your crypto wallet default applies. Send `provider` if you have no default.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/customers" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name": "Ada Obi",
+        "email": "ada@example.com",
+        "currency": "USDT",
+        "provider": "quidax",
+        "reference": "user_2087"
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "cus_5f2c1a9b7e4d0c3a8b6f2e01",
+        "type": "individual",
+        "name": "Ada Obi",
+        "email": "ada@example.com",
+        "reference": "user_2087",
+        "provider": "quidax",
+        "requirements": { "can_create_destination": true, "due": [], "next_action": "none" },
+        "environment": "staging",
+        "created_at": "2026-12-17T10:00:00.000Z"
+      },
+      "meta": { "request_id": "req_4c2e8a19", "timestamp": "2026-12-17T10:00:00.000Z" }
+    }
+    ```
+
+    **Store** the `cus_…` ID against your user.
+  </Step>
+  <Step title="Create the customer's deposit address">
+    Call [`POST /v1/pay-in-destinations`](/api-reference) with `type: "crypto_address"`, the asset as `currency` and the chain as `network`. `amount` and `expires_in` are rejected: a crypto address is reusable and takes any amount.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e01",
+        "type": "crypto_address",
+        "currency": "USDT",
+        "network": "trc20",
+        "provider": "quidax"
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "pid_9a4c2f7b1e8d0a3c5b6f2e11",
+        "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e01",
+        "type": "crypto_address",
+        "currency": "USDT",
+        "status": "active",
+        "reusable": true,
+        "provider": "quidax",
+        "details": {
+          "address": "TQ5nYdV3m2Xb8sP4rK7wZ1cH6jL9eF0aGu",
+          "network": "trc20"
+        },
+        "rails": ["crypto"],
+        "environment": "staging",
+        "created_at": "2026-12-17T10:00:05.000Z"
+      },
+      "meta": { "request_id": "req_9b7d1e30", "timestamp": "2026-12-17T10:00:05.000Z" }
+    }
+    ```
+
+    **Store** the `pid_…` ID and `details` against the user. Repeating the request for the same customer, provider, asset and network returns the existing active address. One customer can have one address per asset and network.
+  </Step>
+  <Step title="Wait if the address is pending">
+    Quidax can issue an address before the address string exists. Then `status` is `pending` and `details.address` is missing. Don't create the address again: call [`GET /v1/pay-in-destinations/{id}`](/api-reference) until `status` is `active`. Capisum checks with the provider when you read a pending address.
+  </Step>
+  <Step title="Show the address">
+    Show `details.address` and `details.network` together, and `details.destination_tag` when it is present (the payer must include it). Tell the customer which asset to send: the address only receives the asset and network it was created for.
+  </Step>
+  <Step title="Credit on transaction.settled">
+    Each deposit becomes its own `pay_in` transaction with `customer_id` and `pay_in_destination_id` set, and you receive `transaction.settled` once the provider confirms it. Credit `data.amount` in `data.currency` (the amount and asset the provider reports as received) to the customer, recording `transaction_id` so it can only happen once. There is no Capisum minimum.
+  </Step>
+</Steps>
+
+### Pattern B: a one-off payment for an order
+
+<Steps>
+  <Step title="Request an address for the order">
+    Call [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference) with the expected `amount`, the `asset` and the `network`. The address is on **your own** provider account, not a customer sub-account. `X-Idempotency-Key` is required: use your order ID, so a retry returns the transaction created the first time.
+
+    ```bash
+    curl -X POST "https://api.capisum.com/v1/transactions/pay-in/merchant-wallet" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -H "X-Idempotency-Key: order-2201" \
+      -d '{
+        "amount": "2500000000",
+        "asset": "USDT",
+        "network": "trc20",
+        "provider": "quidax",
+        "customer": { "email": "buyer@example.com", "name": "Tunde Bello" },
+        "metadata": { "order_id": "2201" }
+      }'
+    ```
+
+    ```json Response
+    {
+      "data": {
+        "id": "7d2e9c1a-4b5f-4e8a-9c3d-2f1e0a9b8c7d",
+        "type": "pay_in",
+        "status": "processing",
+        "amount": 2500000000,
+        "currency": "USDT",
+        "provider": "quidax",
+        "reference": "txn_9c8b7a6f5e4d3c2b1a0f9e",
+        "provider_reference": "addr_3k2j1h0g9f",
+        "customer_id": null,
+        "pay_in_destination_id": null,
+        "deposit": {
+          "type": "crypto_address",
+          "address_id": "addr_3k2j1h0g9f",
+          "asset": "USDT",
+          "address": "TXk8mQp2Rf7Wn4Yc1Lb9Vd6Hs3Ja5Ze0Gt",
+          "network": "trc20",
+          "wallet": "merchant_wallet"
+        },
+        "metadata": { "order_id": "2201" },
+        "environment": "staging",
+        "created_at": "2026-12-17T11:00:00.000Z"
+      },
+      "meta": { "request_id": "req_1f6a3c72", "timestamp": "2026-12-17T11:00:01.000Z" }
+    }
+    ```
+
+    **Store** the transaction `id` on the order. `customer` is stored on the transaction for your records only. If `deposit.address` is missing, fetch the transaction with [`GET /v1/transactions/{id}`](/api-reference) until the provider reports it.
+  </Step>
+  <Step title="Show the address and the exact amount">
+    Show `deposit.address`, `deposit.network`, `deposit.destination_tag` if present, and the amount to send (25 USDT here). Use one address per order.
+  </Step>
+  <Step title="Fulfil on transaction.settled">
+    When the deposit arrives and the provider reports it, the transaction moves to `settled` and you receive `transaction.settled`. Find the order with `transaction_id` (or `data.metadata.order_id`) and fulfil it once.
+  </Step>
+</Steps>
+
+<Warning>
+  **How the expected amount is enforced.** Capisum compares each deposit the provider reports to the `amount` you asked for:
+
+  - A deposit **smaller** than `amount` does not settle the transaction. It stays `processing` and no webhook is sent. Deposits are not added together, so a second small deposit doesn't settle it either.
+  - A deposit **equal to or larger** than `amount` settles it. The transaction's `amount` stays the amount you asked for, not what was received.
+  - After the transaction is settled, further deposits to the same address don't create new transactions or webhooks.
+
+  The money still reaches your provider account in every case. To see what was actually received for an unsettled or overpaid order, check `deposit.tx_hash` on chain or your provider's dashboard, and resolve it with the customer yourself. There is no refund endpoint today: return funds with a [crypto payout](/services/send-money) or from your provider's dashboard.
+</Warning>
+
+### Wrong asset or network
+
+Capisum records only deposits that the provider reports for an address it issued. It does not inspect the chain itself.
+
+- **Wrong network:** crypto sent to an address on a network it wasn't created for may never reach your provider account, so Capisum never sees it. Recovery is between you, the customer and your provider's support.
+- **Wrong asset:** if the provider reports a deposit in a different asset to a customer address (pattern A), the transaction's `currency` is the asset the provider reported. Always check `data.currency` before crediting, and hold mismatches for manual review.
+
+Prevent both by always showing the asset, network and any tag next to the address.
+
+### Moving Quidax deposits to your main account
+
+Quidax issues customer addresses (pattern A) on sub-accounts inside your Quidax account. In the dashboard under **Providers → Quidax → Pay-ins** you can turn on **sweep to main account**. It is off by default. When it is on, Capisum moves each settled deposit from the sub-account to your main Quidax account. Both accounts are yours, and the move does not change the `pay_in` transaction or send a webhook. This setting is not part of the API. Pattern B addresses are already on your main account.
+
+## Handle webhooks
+
+| Event | When | What to do |
+| --- | --- | --- |
+| `transaction.settled` | A deposit is confirmed (pattern A), or a deposit of at least `amount` arrives (pattern B) | Credit the customer or fulfil the order once |
+| `transaction.failed` | The provider reports the deposit as failed | Don't credit. Keep the order unpaid. |
+| `transaction.refunded` | The provider reports a settled deposit as reversed | Reverse the credit or flag the order |
+
+Creating an address sends no webhook, and neither does a deposit that stays `processing`.
+
+```json transaction.settled (trimmed)
+{
+  "event": "transaction.settled",
+  "transaction_id": "3f1b6c2e-8a4d-4f7e-9b1c-2d5e6f7a8b9c",
+  "reference": "txn_4b7e9c1a2d3f5e6a7b8c9d0e",
+  "status": "settled",
+  "data": {
+    "id": "3f1b6c2e-8a4d-4f7e-9b1c-2d5e6f7a8b9c",
+    "type": "pay_in",
+    "status": "settled",
+    "amount": 1000000000,
+    "currency": "USDT",
+    "provider": "quidax",
+    "customer_id": "cus_5f2c1a9b7e4d0c3a8b6f2e01",
+    "pay_in_destination_id": "pid_9a4c2f7b1e8d0a3c5b6f2e11",
+    "deposit": {
+      "type": "crypto_address",
+      "address_id": "a7f3c1e2-0000-4000-8000-000000000000",
+      "asset": "USDT",
+      "address": "TQ5nYdV3m2Xb8sP4rK7wZ1cH6jL9eF0aGu",
+      "network": "trc20",
+      "tx_hash": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2"
+    },
+    "metadata": {},
+    "environment": "staging"
+  }
+}
+```
+
+For pattern B, `customer_id` and `pay_in_destination_id` are `null`, `deposit.wallet` is `merchant_wallet` and `metadata` holds what you sent.
+
+Capisum signs each delivery with HMAC-SHA256 over `{X-Capisum-Timestamp}.{raw body}` using your endpoint's signing secret, and sends the hex digest in `X-Capisum-Signature`. Payloads have no separate event ID, so dedupe on `event` plus `transaction_id`.
+
+```javascript
+import { createServer } from "node:http";
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const SECRET = process.env.CAPISUM_WEBHOOK_SECRET;
+
+function isValid(rawBody, signature = "", timestamp = "") {
+  const expected = createHmac("sha256", SECRET).update(`${timestamp}.${rawBody}`).digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+createServer(async (req, res) => {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+
+  if (!isValid(raw, req.headers["x-capisum-signature"], req.headers["x-capisum-timestamp"])) {
+    res.writeHead(401).end();
+    return;
+  }
+
+  const { event, transaction_id, data } = JSON.parse(raw);
+
+  // Your code: each function runs in one DB transaction and is a no-op if
+  // (event, transaction_id) is already recorded (unique constraint).
+  if (event === "transaction.settled" && data.type === "pay_in") {
+    if (data.pay_in_destination_id) {
+      await creditCustomer({ customerId: data.customer_id, amount: data.amount, asset: data.currency, transactionId: transaction_id });
+    } else {
+      await markOrderPaid({ transactionId: transaction_id });
+    }
+  }
+
+  res.writeHead(200).end();
+}).listen(8080);
+```
+
+Return `2xx` quickly. Capisum retries other responses up to 5 times with exponential backoff. See [Webhooks](/guides/webhooks).
+
+## Handle errors
+
+All errors use the standard [error shape](/guides/errors).
+
+| What happened | Code and status | What your app should do |
+| --- | --- | --- |
+| Missing `network`, `amount` sent for a `crypto_address`, `asset` and `currency` that differ, or a missing or malformed `X-Idempotency-Key` | `VALIDATION_ERROR` (400) | Fix the field named in `message` |
+| The customer has no email, or the provider doesn't support the asset | `VALIDATION_ERROR` or `UNSUPPORTED_CURRENCY` (400) | Set `email` on the customer, or pick a supported asset |
+| No crypto wallet default for the asset and no `provider` sent | `NO_ROUTE_FOUND` (404) | Set a default in the dashboard, or send `provider` |
+| The default or requested provider isn't connected in this environment | `PROVIDER_NOT_CONNECTED` (400) | Connect it, or use the matching API key |
+| A fiat provider was selected | `UNSUPPORTED_OPERATION` (400) | Use `quidax` or `bitnob` |
+| The provider rejected the request, for example an unsupported network | `PROVIDER_ERROR` (400 or 502) | Read `message`. For pattern B the transaction is marked `failed`: retry with a new `X-Idempotency-Key` |
+| The provider didn't answer in time | `PROVIDER_TIMEOUT` (502) | Pattern A: `GET /v1/pay-in-destinations?customer_id=…&type=crypto_address` before retrying. Pattern B: the transaction is `failed`; retry with a new key. |
+| A pattern B request was retried with the same key | None | The original transaction is returned |
+| The same webhook arrives twice | None | Your unique constraint makes the second one a no-op. Return `2xx`. |
+| A customer says they paid but you have no webhook | Transaction missing, or `processing` | Pattern A: list `GET /v1/transactions?type=pay_in` and check again later. Pattern B: check the deposit amount (see the warning above) and your provider's dashboard |
+| Too many requests | `RATE_LIMIT_EXCEEDED` (429) | Back off and retry |
+
+## Go live
+
+- Connect your live Quidax or Bitnob account under **Live** in the dashboard, and set a crypto wallet default for each asset you accept.
+- Point the provider's live webhook at the live Capisum webhook URL. See [Getting your provider accounts](/guides/provider-onboarding).
+- Decide whether Quidax deposits should be swept to your main account.
+- Configure your live webhook endpoint and store its signing secret.
+- Switch to a `cps_live_…` key. Sandbox customers and addresses don't exist in live.
+- Send a small real deposit on each asset and network you support, and check it is credited once.
+
+## API reference
+
+- [`POST /v1/customers`](/api-reference): create a customer
+- [`POST /v1/pay-in-destinations`](/api-reference): create a customer deposit address
+- [`GET /v1/pay-in-destinations`](/api-reference): list a customer's addresses
+- [`GET /v1/pay-in-destinations/{id}`](/api-reference): fetch an address, including a pending one
+- [`POST /v1/transactions/pay-in/merchant-wallet`](/api-reference): request an address for a one-off payment
+- [`GET /v1/transactions`](/api-reference): list deposits
+- [`GET /v1/transactions/{id}`](/api-reference): fetch one deposit or order payment
+
+Related: [Crypto payments](/services/crypto-payments), [Collect payments](/services/collect-payments), [Send money](/services/send-money), [Webhooks](/guides/webhooks).

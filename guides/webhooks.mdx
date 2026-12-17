@@ -139,9 +139,10 @@ Capisum emits events when a transaction **status changes** to a mapped terminal 
 | `payout.initiated` | Payout moves from `queued` to `processing` | `processing` |
 | `payout.completed` | Payout reaches `completed` | `completed` |
 | `payout.failed` | Payout reaches `failed` | `failed` |
+| `payout.review_required` | Payout moves to `manual_review` and needs a decision in the dashboard or a retry | `manual_review` |
 | `transaction.refunded` | A completed payout is reversed by the provider | `refunded` |
 
-Status changes to `uncertain`, `manual_review`, or other intermediate states do **not** emit webhooks. Use polling or the dashboard for those cases.
+Status changes to `uncertain` or other intermediate states do **not** emit webhooks. Use polling or the dashboard for those cases.
 
 ### Pay-in events
 
@@ -155,7 +156,7 @@ Fiat virtual-account deposits and crypto wallet deposits both create `pay_in` tr
 
 Creating a crypto wallet address (`processing`) does not emit a webhook by itself — wait for the deposit settlement event. Virtual-account destinations also do not emit a webhook until money arrives.
 
-See [Virtual Accounts](/guides/pay-ins) and [Crypto addresses](/guides/crypto-addresses) for how destinations and wallet endpoints map to these events.
+See [Virtual Accounts](/services/virtual-accounts) and [Crypto addresses](/services/crypto-payments) for how destinations and wallet endpoints map to these events.
 
 ### `payout.initiated`
 
@@ -345,7 +346,7 @@ Fired when a previously completed payout is reversed by the provider.
 ## Related
 
 <Columns cols={2}>
-  <Card title="Payout integration" icon="money-bill-transfer" href="/guides/payouts">
+  <Card title="Payout integration" icon="money-bill-transfer" href="/services/send-money">
     Create payouts and understand the transaction lifecycle.
   </Card>
   <Card title="Sandbox" icon="flask" href="/guides/sandbox">

@@ -1,0 +1,132 @@
+---
+title: "Verify bank accounts"
+sidebarTitle: "Verify bank accounts"
+description: "Look up the account holder's name for a bank account through the provider that will pay it, before you send a payout."
+keywords: ["verify bank account", "account verification", "name enquiry", "account resolution", "account name", "bank_id", "NGN", "payout"]
+icon: "user-check"
+---
+
+Confirm who owns a bank account before you pay it. [`POST /v1/verify/account`](/api-reference) asks one of your connected providers for the account holder's name, and returns it with the account number and bank. Verification picks its provider the same way a payout does, so the provider that checks the account is the one that will pay it.
+
+## Availability
+
+| Capability | Status |
+| --- | --- |
+| Account name lookup for Nigerian bank accounts (NGN) | Available |
+| Account name lookup in other payout currencies | Depends on the provider. See [Providers and countries](#providers-and-countries). |
+| Mobile money and crypto wallet lookup | Not offered |
+
+## Providers and countries
+
+| Provider | Slug | NGN bank accounts | Other currencies |
+| --- | --- | --- | --- |
+| Fincra | `fincra` | Yes | Capisum passes GHS and KES to Fincra's account lookup. Test them in sandbox before relying on them. |
+| Paystack | `paystack` | Yes | Capisum passes GHS and KES to Paystack's bank lookup. Test them in sandbox before relying on them. |
+| Flutterwave | `flutterwave` | Yes | No. Other currencies return `UNSUPPORTED_CURRENCY`. |
+| PalmPay | `palmpay` | Yes | No, PalmPay pays out in NGN only. |
+| Quidax | `quidax` | Yes | No, Quidax pays out to banks in NGN only. |
+
+[`GET /v1/capabilities`](/api-reference) lists an `account_verification` service for each payout currency, with the connected providers that can verify accounts in it.
+
+## Before you start
+
+- **A connected provider in your API key's environment** that supports verification. See [Provider connections](/services/provider-connections).
+- **A way to pick the provider**, the same as for payouts: a payout default for the currency in the dashboard, or `provider` on the request. See [Routing](/services/routing).
+- **The bank's `bank_id`** from [`GET /v1/reference/banks`](/api-reference).
+
+## Provider requirements
+
+Verification uses the same provider connection as payouts, so the setup in [Send money](/services/send-money#provider-requirements) applies. If the provider needs Capisum's IP on its allowlist (`209.71.85.56` for Fincra, Flutterwave and PalmPay live), add it first. See [Provider onboarding](/guides/provider-onboarding).
+
+## Make a request
+
+<Steps>
+  <Step title="Look up the account">
+    ```bash
+    curl -X POST https://api.capisum.com/v1/verify/account \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "account_number": "0123456789",
+        "bank_id": "ng.opay",
+        "currency": "NGN",
+        "provider": "paystack"
+      }'
+    ```
+
+    ```json
+    {
+      "data": {
+        "provider": "paystack",
+        "account_name": "ADA OKAFOR",
+        "account_number": "0123456789",
+        "bank_code": "305",
+        "bank_id": "ng.opay",
+        "currency": "NGN"
+      },
+      "meta": { "request_id": "req_5d1a9c4e", "timestamp": "2026-12-17T10:00:00.000Z" }
+    }
+    ```
+
+    `provider` in the response is the provider that verified the account. `bank_code` is that provider's code for the bank.
+  </Step>
+  <Step title="Compare the name, then pay">
+    Compare `account_name` with the name you expect, then create the payout with [`POST /v1/transactions/payout`](/services/send-money) using the same `bank_id`, `account_number` and `currency`.
+  </Step>
+</Steps>
+
+### Request fields
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `account_number` | Yes | Account number, 6 to 20 characters. |
+| `bank_id` | Yes, unless you send `bank_code` | Capisum bank ID from [`GET /v1/reference/banks`](/api-reference). Capisum turns it into the provider's own bank code. |
+| `bank_code` | Only without `bank_id` | The provider's own bank code. Use it only when no `bank_id` exists for the bank. |
+| `currency` | No | Payout currency. Defaults to `NGN`. |
+| `provider` | When no default is set | Provider slug. Ignored when a payout default is set for the currency. |
+| `amount` | No | Payout amount in minor units. Accepted for compatibility and doesn't affect which provider is used. |
+
+### How the provider is picked
+
+Verification follows the payout default for `currency`:
+
+1. If you set a payout default for the currency in the dashboard, Capisum uses it, even when you send a different `provider`. If that provider is disconnected, the call fails with `PROVIDER_NOT_CONNECTED`.
+2. Otherwise Capisum uses the `provider` you send. It must be connected in your API key's environment.
+3. Otherwise the call fails with `NO_ROUTE_FOUND`.
+
+If the selected provider can't verify accounts, the call fails with `UNSUPPORTED_OPERATION`. Capisum never verifies through a different provider.
+
+## Lifecycle
+
+Not applicable: verification is a single synchronous lookup. It creates no transaction and has no statuses.
+
+## Errors
+
+Errors use the standard envelope described in [Errors](/guides/errors).
+
+| Code | HTTP | When | What to do |
+| --- | --- | --- | --- |
+| `VALIDATION_ERROR` | 400 | Missing `account_number`, neither `bank_id` nor `bank_code`, or an unknown `bank_id` | Fix the request. |
+| `INVALID_ACCOUNT` | 400 | The provider couldn't find the account or returned no name | Check the account number and bank with the beneficiary. |
+| `NO_ROUTE_FOUND` | 404 | No payout default for the currency and no `provider` in the request | Set a default or send `provider`. |
+| `PROVIDER_NOT_CONNECTED` | 400 | The default or requested provider isn't connected in this environment | Connect it, use the right API key, or change the default. |
+| `UNSUPPORTED_OPERATION` | 400 | The selected provider doesn't support account verification or payouts (for example Bitnob) | Use a provider from the table above. |
+| `UNSUPPORTED_CURRENCY` | 400 | The provider doesn't verify accounts in this currency | Verify in NGN, or use another provider. |
+| `PROVIDER_TIMEOUT` | 502 | The provider didn't answer in time | Retry later. |
+| `PROVIDER_ERROR` | 400 or 502 | The provider rejected the lookup | Check `retryable`. |
+| `RATE_LIMIT_EXCEEDED` | 429 | Too many requests | Back off and retry. |
+
+## Webhooks
+
+Not applicable: verification returns its result in the response and sends no webhooks.
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Send money" icon="money-bill-transfer" href="/services/send-money">
+    Pay the account you verified.
+  </Card>
+  <Card title="Routing" icon="route" href="/services/routing">
+    Set the payout default that verification follows.
+  </Card>
+</Columns>
