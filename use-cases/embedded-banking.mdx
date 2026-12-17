@@ -1,0 +1,119 @@
+---
+title: "Embedded banking"
+sidebarTitle: "Embedded banking"
+description: "Put account numbers, collections and transfers inside your own app, through provider accounts you own, with one API."
+keywords: ["embedded banking", "embedded finance", "banking as a service", "virtual accounts", "NUBAN", "collections", "payouts", "transfers", "account verification", "wallet app", "Nigeria", "Ghana", "Kenya"]
+icon: "building-columns"
+---
+
+**Offer banking inside your own product.** Give each customer an account number, receive money into it and send money out to banks and mobile money wallets, all from your app and under your brand.
+
+<Frame>
+  <img src="/images/use-cases/embedded-banking.jpg" alt="A man in a grey hoodie using a banking app on his smartphone" />
+</Frame>
+
+## Banking where your customers already are
+
+Your customers already trust you with something: their orders, their savings group, their payroll, their business. Embedded banking lets you add money movement to that relationship, without asking them to leave your app and without you building a bank integration for each provider.
+
+Start by assigning each customer an account number. From there you can collect money into it, show a balance in your app and send money outwards to any Nigerian bank, and to banks and mobile money wallets in Ghana and Kenya.
+
+<Info>
+  **Who does what.** Licensed providers you connect, such as Fincra, Flutterwave, Paystack and PalmPay, issue the accounts, approve your business, run their checks and hold the funds. Capisum gives you one API, one dashboard and one set of webhooks on top of them. You stay responsible for your own product, your customer ledger and any rules that apply to your business.
+</Info>
+
+## How it works
+
+<Steps>
+  <Step title="Onboard your customer" icon="user-plus">
+    Create a Capisum customer with the details your provider asks for, such as name, email and BVN. Use your own user ID as `reference`, so a retry returns the same customer.
+  </Step>
+  <Step title="Assign an account number" icon="building-columns">
+    Open a permanent account for the customer: a Nigerian NUBAN, or a Ghana or Kenya account through Fincra. Show it in your app as the customer's own account.
+  </Step>
+  <Step title="Collect money" icon="arrow-down-to-bracket">
+    Every transfer into the account arrives as a `pay_in` transaction, and `transaction.settled` tells your server when to credit the customer's balance in your ledger.
+  </Step>
+  <Step title="Send money out" icon="paper-plane">
+    Confirm the recipient's name with an account lookup, then send a payout to a bank account or mobile money wallet. Use your own transfer ID as the idempotency key, so a retry never pays twice.
+  </Step>
+  <Step title="Keep everything in sync" icon="arrows-rotate">
+    Track payouts with webhooks, list transactions to reconcile, and check your provider balances before large payouts.
+  </Step>
+</Steps>
+
+## What you can embed
+
+| Capability | What your customer gets | Status |
+| --- | --- | --- |
+| [Account numbers](/services/virtual-accounts) | Their own NUBAN, or a Ghana or Kenya account | Available |
+| [Collections](/services/collect-payments) | Top-ups by bank transfer, credited automatically | Available |
+| [Transfers out](/services/send-money) | Withdrawals and transfers to banks and mobile money | Available |
+| [Name check](/services/verify-bank-accounts) | The account holder's name before they send | Available |
+| [Stablecoin deposits](/services/crypto-payments) | A USDT or USDC address to fund their balance | Available |
+| Provider balances | Your available balance at each provider, for your own treasury | Available |
+| [Currency conversion](/services/currency-conversion) | Swap between currencies in your app | Planned |
+| Card payments | Pay with a card through Capisum Checkout | Planned |
+
+## Why businesses use it
+
+<Columns cols={2}>
+  <Card title="Faster to market" icon="rocket">
+    One integration covers accounts, collections and transfers across several providers, instead of one project per provider.
+  </Card>
+  <Card title="Deeper customer relationships" icon="handshake">
+    Customers fund, hold and move money without leaving your product, so they come back to you.
+  </Card>
+  <Card title="Flexible by design" icon="sliders">
+    Pick a provider per currency, and change the default in the dashboard when you add or switch providers. Your code stays the same.
+  </Card>
+  <Card title="You stay in control" icon="vault">
+    Accounts and funds sit in your own provider accounts, visible in each provider's dashboard. Capisum never holds money.
+  </Card>
+  <Card title="One consistent data model" icon="table-list">
+    The same transaction statuses and webhook events, whichever provider handled the money.
+  </Card>
+  <Card title="Help getting set up" icon="life-ring">
+    No provider account yet? Ask us from the dashboard and we'll help you approach the right one.
+  </Card>
+</Columns>
+
+## Who it's for
+
+<Columns cols={3}>
+  <Card title="Wallet and savings apps" icon="piggy-bank">
+    Personal accounts, top-ups and withdrawals.
+  </Card>
+  <Card title="Money transfer apps" icon="globe">
+    Fund a balance and pay recipients across Nigeria, Ghana and Kenya.
+  </Card>
+  <Card title="Marketplaces and platforms" icon="shop">
+    Accounts for sellers and payouts when orders complete.
+  </Card>
+  <Card title="Cooperatives and payroll" icon="people-group">
+    Collect contributions and pay members or staff.
+  </Card>
+  <Card title="B2B software" icon="briefcase">
+    Payments inside the tools businesses already run on.
+  </Card>
+  <Card title="Lending and BNPL" icon="hand-holding-dollar">
+    Disburse to borrowers and collect repayments by transfer.
+  </Card>
+</Columns>
+
+## Build it
+
+<Columns cols={2}>
+  <Card title="Build a money transfer app" icon="globe" href="/use-cases/money-transfer-app">
+    The full journey: fund, verify the recipient, send and track.
+  </Card>
+  <Card title="Fund wallets by bank transfer" icon="wallet" href="/use-cases/wallet-funding">
+    A permanent account per user, credited once per transfer.
+  </Card>
+  <Card title="Send transfers and withdrawals" icon="paper-plane" href="/use-cases/transfers-and-withdrawals">
+    Payouts to banks and mobile money, safe to retry.
+  </Card>
+  <Card title="Confirm recipients before you send" icon="user-check" href="/use-cases/recipient-verification">
+    Show the account holder's name before money moves.
+  </Card>
+</Columns>

@@ -83,12 +83,28 @@
             "group": "Use cases",
             "pages": [
               "use-cases",
-              "use-cases/wallet-funding",
-              "use-cases/business-payouts",
-              "use-cases/bank-account-verification",
-              "use-cases/crypto-payments",
-              "use-cases/online-payments",
-              "use-cases/online-store"
+              "use-cases/pay-with-transfer",
+              "use-cases/embedded-banking",
+              {
+                "group": "For fintechs",
+                "icon": "building-columns",
+                "pages": [
+                  "use-cases/money-transfer-app",
+                  "use-cases/wallet-funding",
+                  "use-cases/crypto-funding",
+                  "use-cases/transfers-and-withdrawals",
+                  "use-cases/recipient-verification"
+                ]
+              },
+              {
+                "group": "For e-commerce and trade",
+                "icon": "store",
+                "pages": [
+                  "use-cases/online-store",
+                  "use-cases/invoices-and-orders",
+                  "use-cases/supplier-payouts"
+                ]
+              }
             ]
           },
           {
@@ -253,6 +269,22 @@
     {
       "source": "/guides/provider-network",
       "destination": "/services/provider-connections"
+    },
+    {
+      "source": "/use-cases/crypto-payments",
+      "destination": "/use-cases/crypto-funding"
+    },
+    {
+      "source": "/use-cases/business-payouts",
+      "destination": "/use-cases/transfers-and-withdrawals"
+    },
+    {
+      "source": "/use-cases/bank-account-verification",
+      "destination": "/use-cases/recipient-verification"
+    },
+    {
+      "source": "/use-cases/online-payments",
+      "destination": "/use-cases/invoices-and-orders"
     }
   ]
 }

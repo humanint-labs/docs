@@ -1,0 +1,457 @@
+---
+title: "Get paid for invoices and orders"
+sidebarTitle: "Invoices and orders"
+description: "Collect B2B invoice and phone or WhatsApp order payments by bank transfer to a per-invoice or standing Virtual Account, or by crypto, and reconcile every payment automatically."
+keywords: ["invoice payments", "B2B payments", "wholesaler", "distributor", "importer", "trade customer", "WhatsApp orders", "temporary virtual account", "permanent virtual account", "crypto payment", "merchant wallet", "reconciliation", "transaction.settled"]
+icon: "file-invoice-dollar"
+---
+
+**Know exactly which invoice every transfer pays, without reading bank narrations or chasing proof of payment.**
+
+<Frame>
+  <img src="/images/use-cases/invoices-and-orders.jpg" alt="A woman on a sofa checking her phone while holding a printed document" />
+</Frame>
+
+## At a glance
+
+<Columns cols={3}>
+  <Card title="Who it's for" icon="warehouse">
+    Wholesalers, distributors and importers that invoice trade customers or take orders by phone and WhatsApp.
+  </Card>
+  <Card title="What your buyer gets" icon="file-invoice">
+    Account details on every invoice, a standing account to pay into, or a crypto address.
+  </Card>
+  <Card title="What you'll use" icon="plug">
+    Customers, Virtual Accounts, merchant-wallet pay-ins and `GET /v1/transactions`.
+  </Card>
+</Columns>
+
+## How it works
+
+```mermaid
+flowchart TB
+  subgraph row1 [" "]
+    direction LR
+    A["Order or invoice"] --> B["Request pay details"] --> C["Buyer pays"]
+  end
+  subgraph row2 [" "]
+    direction LR
+    D["Webhook arrives"] --> E["Invoice marked paid"] --> F["Daily reconcile"]
+  end
+  row1 --> row2
+  style row1 fill:none,stroke:none
+  style row2 fill:none,stroke:none
+```
+
+1. A trade customer places an order, or you raise an invoice.
+2. Your system gets payment details from Capisum and puts them on the invoice.
+3. The buyer transfers (or sends crypto) to your own provider account.
+4. Capisum sends you `transaction.settled`.
+5. Your system marks the invoice paid and releases the goods.
+6. A daily job reconciles every settled payment.
+
+## Before you start
+
+- Connect Fincra, Flutterwave, Paystack or PalmPay for bank transfers, and Quidax or Bitnob for crypto, in the [dashboard](https://app.capisum.com). For per-invoice accounts, ask Paystack and Fincra for **Pay with Transfer** and PalmPay for **Pay with Bank Transfer**. See [Getting your provider accounts](/guides/provider-onboarding).
+- Point each provider's webhook at Capisum, and save your own endpoint and signing secret. See [Webhooks](/guides/webhooks).
+- Set a dashboard default per currency or asset, or send `provider`. A default always wins. See [Routing](/services/routing).
+
+| Provider | Currencies | Notes |
+| --- | --- | --- |
+| Fincra | NGN; GHS, KES standing only | NGN standing account needs BVN |
+| Flutterwave | NGN | Standing account needs BVN or NIN |
+| Paystack | NGN | Per-invoice expiry 15 min to 8 h |
+| PalmPay | NGN | Business needs `cac_number` (`RC`/`BN`) |
+| Quidax | USDT, USDC, BTC, ETH, SOL, XLM | `network` required |
+| Bitnob | BTC, USDT, USDC | Deposit addresses only |
+
+## Build it
+
+<Steps>
+  <Step title="Create or reuse the trade customer">
+    Use your own account code as `reference`; repeating it returns the same customer. Use `type: "business"` for companies.
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST "https://api.capisum.com/v1/customers" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "type": "business",
+        "name": "Okonkwo Provisions Ltd",
+        "email": "accounts@okonkwoprovisions.example",
+        "country": "NG",
+        "currency": "NGN",
+        "reference": "trade-acct-0291"
+      }'
+    ```
+
+    ```javascript Node.js
+    const res = await fetch("https://api.capisum.com/v1/customers", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "business",
+        name: "Okonkwo Provisions Ltd",
+        email: "accounts@okonkwoprovisions.example",
+        country: "NG",
+        currency: "NGN",
+        reference: tradeAccount.code, // "trade-acct-0291"
+      }),
+    });
+    const { data: customer } = await res.json(); // store customer.id
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+    ```json
+    {
+      "data": {
+        "id": "cus_7c2d9e1f4a6b8c0d2e4f6a",
+        "type": "business",
+        "name": "Okonkwo Provisions Ltd",
+        "reference": "trade-acct-0291",
+        "provider": "paystack",
+        "requirements": { "can_create_destination": true, "due": [], "next_action": "none" },
+        "environment": "staging"
+      },
+      "meta": { "request_id": "req_4f1a2b3c", "timestamp": "2026-12-17T09:00:00.000Z" }
+    }
+    ```
+    </Accordion>
+  </Step>
+  <Step title="Choose how the buyer pays">
+    Pick per invoice, or per customer. You can offer all three side by side.
+
+    <Tabs>
+      <Tab title="Per-invoice account">
+        A temporary NGN account for the exact invoice total (kobo) that expires. Store the `pid_…` on the invoice.
+
+        <CodeGroup>
+        ```bash cURL
+        curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
+          -H "Authorization: Bearer cps_test_..." \
+          -H "Content-Type: application/json" \
+          -d '{
+            "customer_id": "cus_7c2d9e1f4a6b8c0d2e4f6a",
+            "type": "bank_account",
+            "currency": "NGN",
+            "provider": "paystack",
+            "amount": 4500000,
+            "expires_in": 28800,
+            "metadata": { "invoice_id": "inv_2026_0412" }
+          }'
+        ```
+
+        ```javascript Node.js
+        const res = await fetch("https://api.capisum.com/v1/pay-in-destinations", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            customer_id: customer.id,
+            type: "bank_account",
+            currency: "NGN",
+            provider: "paystack",
+            amount: 4500000, // ₦45,000.00
+            expires_in: 28800, // 8 hours, Paystack's maximum
+            metadata: { invoice_id: invoice.id },
+          }),
+        });
+        const { data: account } = await res.json(); // store account.id on the invoice
+        ```
+        </CodeGroup>
+
+        <Accordion title="Response">
+        ```json
+        {
+          "data": {
+            "id": "pid_5d4c3b2a1f0e9d8c7b6a5f",
+            "status": "active",
+            "reusable": false,
+            "provider": "paystack",
+            "details": {
+              "account_number": "1260279736",
+              "account_name": "PAYSTACK CHECKOUT",
+              "bank_name": "Test Bank",
+              "amount": "4500000",
+              "expires_at": "2026-12-17T17:01:00.000Z"
+            },
+            "metadata": { "invoice_id": "inv_2026_0412" }
+          }
+        }
+        ```
+        </Accordion>
+      </Tab>
+      <Tab title="Standing account">
+        A permanent account for a regular trade customer: leave out `amount`. Every transfer becomes its own `pay_in` with this `customer_id` and `pay_in_destination_id`, so you apply it to their oldest open invoice.
+
+        <CodeGroup>
+        ```bash cURL
+        curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
+          -H "Authorization: Bearer cps_test_..." \
+          -H "Content-Type: application/json" \
+          -d '{
+            "customer_id": "cus_7c2d9e1f4a6b8c0d2e4f6a",
+            "type": "bank_account",
+            "currency": "NGN",
+            "provider": "paystack",
+            "metadata": { "trade_account": "trade-acct-0291" }
+          }'
+        ```
+
+        ```javascript Node.js
+        const res = await fetch("https://api.capisum.com/v1/pay-in-destinations", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            customer_id: customer.id,
+            type: "bank_account",
+            currency: "NGN",
+            provider: "paystack",
+            metadata: { trade_account: tradeAccount.code },
+          }),
+        });
+        const { data: account } = await res.json(); // print on every invoice
+        ```
+        </CodeGroup>
+
+        <Accordion title="Response">
+        ```json
+        {
+          "data": {
+            "id": "pid_8b7e6d5c4b3a2f1e0d9c8b",
+            "status": "active",
+            "reusable": true,
+            "provider": "paystack",
+            "details": {
+              "account_number": "7824822527",
+              "bank_name": "WEMA BANK",
+              "account_name": "Okonkwo Provisions Ltd"
+            },
+            "metadata": { "trade_account": "trade-acct-0291" }
+          }
+        }
+        ```
+        </Accordion>
+
+        Fincra (NGN), Flutterwave and PalmPay need a BVN, NIN or CAC number in `metadata` for standing accounts. See [Virtual accounts](/services/virtual-accounts#provider-requirements).
+      </Tab>
+      <Tab title="Crypto">
+        For cross-border buyers: a deposit address on your own Quidax or Bitnob wallet, tracked as one expected payment. Use the invoice ID in `X-Idempotency-Key`; `metadata` comes back on the transaction and in webhooks.
+
+        <CodeGroup>
+        ```bash cURL
+        curl -X POST "https://api.capisum.com/v1/transactions/pay-in/merchant-wallet" \
+          -H "Authorization: Bearer cps_test_..." \
+          -H "Content-Type: application/json" \
+          -H "X-Idempotency-Key: inv_2026_0412-usdt" \
+          -d '{
+            "amount": "2500000000",
+            "asset": "USDT",
+            "network": "trc20",
+            "provider": "quidax",
+            "customer": { "email": "buyer@accratraders.example", "name": "Accra Traders" },
+            "metadata": { "invoice_id": "inv_2026_0412" }
+          }'
+        ```
+
+        ```javascript Node.js
+        const res = await fetch("https://api.capisum.com/v1/transactions/pay-in/merchant-wallet", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+            "Content-Type": "application/json",
+            "X-Idempotency-Key": `${invoice.id}-usdt`,
+          },
+          body: JSON.stringify({
+            amount: "2500000000", // 25 USDT (8-decimal minor units)
+            asset: "USDT",
+            network: "trc20",
+            provider: "quidax",
+            customer: { email: buyer.email, name: buyer.name },
+            metadata: { invoice_id: invoice.id },
+          }),
+        });
+        const { data: payment } = await res.json(); // store payment.id
+        ```
+        </CodeGroup>
+
+        <Accordion title="Response">
+        ```json
+        {
+          "data": {
+            "id": "7d2e9c1a-4b5f-4e8a-9c3d-2f1e0a9b8c7d",
+            "type": "pay_in",
+            "status": "processing",
+            "amount": 2500000000,
+            "currency": "USDT",
+            "deposit": {
+              "type": "crypto_address",
+              "address": "TQ5nYdV3m2Xb8sP4rK7wZ1cH6jL9eF0aGu",
+              "network": "trc20",
+              "wallet": "merchant_wallet"
+            },
+            "metadata": { "invoice_id": "inv_2026_0412" }
+          }
+        }
+        ```
+        </Accordion>
+
+        The transaction settles when a deposit of at least `amount` arrives; less leaves it `processing`. It has no expiry.
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="Send the invoice">
+    Print the account number, bank, account name and amount (or the address and network) on the invoice or WhatsApp message. For per-invoice accounts, show `details.expires_at` from the response: providers adjust the window.
+  </Step>
+  <Step title="Reconcile every day">
+    List settled pay-ins and match each one to an invoice by `pay_in_destination_id`, `customer_id` or `id`. The list has no customer filter, so match on the fields of each transaction. Page with `starting_after` while `hasMore` is `true`.
+
+    <CodeGroup>
+    ```bash cURL
+    curl "https://api.capisum.com/v1/transactions?type=pay_in&status=settled&created_after=2026-12-16T00:00:00Z&limit=100" \
+      -H "Authorization: Bearer cps_test_..."
+    ```
+
+    ```javascript Node.js
+    let cursor;
+    do {
+      const url = new URL("https://api.capisum.com/v1/transactions");
+      url.search = new URLSearchParams({ type: "pay_in", status: "settled", created_after: since, limit: "100" });
+      if (cursor) url.searchParams.set("starting_after", cursor);
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` } });
+      const page = await res.json();
+      for (const tx of page.data) await ledger.ensureApplied(tx); // idempotent
+      cursor = page.hasMore ? page.nextCursor : null;
+    } while (cursor);
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+    ```json
+    {
+      "data": [
+        {
+          "id": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01",
+          "type": "pay_in",
+          "status": "settled",
+          "amount": 4500000,
+          "currency": "NGN",
+          "customer_id": "cus_7c2d9e1f4a6b8c0d2e4f6a",
+          "pay_in_destination_id": "pid_5d4c3b2a1f0e9d8c7b6a5f"
+        }
+      ],
+      "limit": 100,
+      "hasMore": false,
+      "nextCursor": null
+    }
+    ```
+    </Accordion>
+
+    <Tip>
+      Bank-transfer pay-ins don't copy the destination's `metadata`. Keep your own map from `pid_…` to invoice or trade account.
+    </Tip>
+  </Step>
+</Steps>
+
+## Handle webhooks
+
+Each delivery is signed: `X-Capisum-Signature` is the HMAC-SHA256 hex digest of `{X-Capisum-Timestamp}.{raw body}`. Dedupe on `transaction_id` plus `event`.
+
+| Event | When | What to do |
+| --- | --- | --- |
+| `transaction.settled` | A payment is confirmed | Apply `data.amount` to the invoice, release goods |
+| `transaction.failed` | The provider reports the deposit failed | Leave the invoice open |
+| `transaction.refunded` | The provider reversed a settled deposit | Reopen the invoice |
+
+<Accordion title="Example webhook handler (Node.js)" icon="code">
+```javascript
+import { createServer } from "node:http";
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const SECRET = process.env.CAPISUM_WEBHOOK_SECRET;
+
+function verify(rawBody, signature = "", timestamp = "") {
+  const expected = createHmac("sha256", SECRET).update(`${timestamp}.${rawBody}`).digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+createServer((req, res) => {
+  let raw = "";
+  req.on("data", (chunk) => (raw += chunk));
+  req.on("end", async () => {
+    if (!verify(raw, req.headers["x-capisum-signature"], req.headers["x-capisum-timestamp"])) {
+      res.writeHead(401).end();
+      return;
+    }
+    const { event, transaction_id, data } = JSON.parse(raw);
+    const isNew = await db.recordWebhook(transaction_id, event); // unique (transaction_id, event)
+    if (isNew && event === "transaction.settled") {
+      // Per-invoice: data.pay_in_destination_id -> invoice
+      // Standing account: data.customer_id -> oldest open invoice
+      // Crypto: transaction_id or data.metadata.invoice_id -> invoice
+      await ledger.applyPayment(data);
+    }
+    res.writeHead(200).end();
+  });
+}).listen(8080);
+```
+</Accordion>
+
+## What can go wrong
+
+<AccordionGroup>
+  <Accordion title="The buyer pays less than the invoice">
+    `transaction.settled` arrives with a smaller `data.amount`; Capisum doesn't compare it with the account's `amount`. Mark the invoice part-paid and issue a new per-invoice account for the balance.
+  </Accordion>
+  <Accordion title="The buyer pays more, or pays twice">
+    Credit the excess to the trade account, or return it from your provider's dashboard. Two settlements on one `pay_in_destination_id` mean a double payment.
+  </Accordion>
+  <Accordion title="The buyer pays after the invoice account expired">
+    If the provider still accepted it, `transaction.settled` arrives late. Apply it anyway; never drop a settled payment.
+  </Accordion>
+  <Accordion title="A crypto buyer sends too little">
+    The transaction stays `processing` and you get no webhook. Ask for the balance, or settle the difference outside Capisum.
+  </Accordion>
+  <Accordion title="The provider times out">
+    `PROVIDER_TIMEOUT` or `PROVIDER_ERROR` (502). Before issuing another account, list `GET /v1/pay-in-destinations?customer_id=…&status=active` and reuse a matching one. For crypto, retry with the same `X-Idempotency-Key`.
+  </Accordion>
+  <Accordion title="A webhook never arrived">
+    Your daily reconcile catches it. For a single payment, call `POST /v1/transactions/{id}/verify` to re-check it with the provider.
+  </Accordion>
+</AccordionGroup>
+
+## Go live
+
+<Card title="Go-live checklist" icon="rocket">
+  - Connect providers in **live**, switch on temporary accounts, and use a `cps_live_…` key.
+  - Add `209.71.85.56` to the Fincra, Flutterwave and PalmPay live IP allowlists.
+  - Point live provider webhooks at Capisum, and save your live endpoint and signing secret.
+  - Collect BVN, NIN or CAC numbers for standing accounts where the provider needs them.
+  - Pay a real low-value invoice end to end, including a short payment.
+  - Schedule the daily reconcile job.
+</Card>
+
+## API reference
+
+<Columns cols={2}>
+  <Card title="POST /v1/customers" href="/api-reference/customers/create-customer" />
+  <Card title="POST /v1/pay-in-destinations" href="/api-reference/virtual-accounts/create-pay-in-destination" />
+  <Card title="GET /v1/pay-in-destinations" href="/api-reference/virtual-accounts/list-pay-in-destinations" />
+  <Card title="POST /v1/transactions/pay-in/merchant-wallet" href="/api-reference/transactions/create-merchant-wallet-pay-in" />
+  <Card title="GET /v1/transactions" href="/api-reference/transactions/list-transactions" />
+  <Card title="POST /v1/transactions/{id}/verify" href="/api-reference/transactions/verify-transaction" />
+</Columns>
+
+Related: [Take payments in an online store](/use-cases/online-store), [Pay suppliers and sellers](/use-cases/supplier-payouts), [Collect payments](/services/collect-payments).

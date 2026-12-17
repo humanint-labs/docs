@@ -1,0 +1,148 @@
+---
+title: "Pay with Transfer"
+sidebarTitle: "Pay with Transfer"
+description: "Give each order or customer its own bank account number. Customers pay by ordinary bank transfer, and you know the moment the money lands."
+keywords: ["pay with transfer", "bank transfer checkout", "virtual accounts", "temporary account", "dynamic account", "NUBAN", "collections", "transaction.settled", "Nigeria", "Fincra", "Flutterwave", "Paystack", "PalmPay"]
+icon: "money-bill-transfer"
+---
+
+**Turn every order into its own account number.** Your customer pays the way they already pay everyone else, with a bank transfer from their banking app, and Capisum tells you the moment the money arrives.
+
+<Frame>
+  <img src="/images/use-cases/pay-with-transfer.jpg" alt="A customer at a café table paying while a staff member holds out a payment terminal" />
+</Frame>
+
+## A new way to get paid
+
+Bank transfer is already how most people in Nigeria pay. What makes it hard for a business is the matching: one shared account, a long statement, and a customer's narration that may or may not mention the order.
+
+Pay with Transfer removes the matching. You open an account number for each order or each customer, through a provider you've connected. Every credit to that account already tells you who paid and what for, so you can release the order the second it settles.
+
+## How it works
+
+<Steps>
+  <Step title="Open an account and map it to your customer" icon="building-columns">
+    Create a temporary account for one order, with its exact amount and a payment window, or a permanent account a customer keeps. Capisum returns the bank name and account number. Store its `pid_…` ID against the order or customer.
+  </Step>
+  <Step title="Ask the customer to transfer" icon="mobile-screen">
+    Show the bank, account number and amount at checkout, on the invoice or in your app. For a temporary account, show a countdown to `expires_at`.
+  </Step>
+  <Step title="Get notified when the credit lands" icon="bell">
+    The provider reports the deposit, Capisum confirms it with the provider and sends your server `transaction.settled`. The payment carries the `customer_id` and `pay_in_destination_id` you stored.
+  </Step>
+  <Step title="Fulfil the order" icon="box-open">
+    Mark the order paid, release the goods, activate the service or credit the balance. Do it once per `transaction_id`, so a repeated webhook never fulfils twice.
+  </Step>
+</Steps>
+
+<CodeGroup>
+```bash Open an account for an order
+curl -X POST "https://api.capisum.com/v1/pay-in-destinations" \
+  -H "Authorization: Bearer cps_test_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "customer_id": "cus_9e8d7c6b5a4f3e2d1c0b9a",
+    "type": "bank_account",
+    "currency": "NGN",
+    "amount": 1875000,
+    "expires_in": 1800,
+    "metadata": { "order_id": "ORD-10457" }
+  }'
+```
+
+```json The account to show the customer
+{
+  "data": {
+    "id": "pid_2b3c4d5e6f7a8b9c0d1e2f",
+    "customer_id": "cus_9e8d7c6b5a4f3e2d1c0b9a",
+    "status": "active",
+    "provider": "flutterwave",
+    "details": {
+      "account_number": "8573920146",
+      "bank_name": "WEMA BANK",
+      "account_name": "Amaka Eze",
+      "amount": "1875000",
+      "expires_at": "2026-12-17T14:31:00.000Z"
+    }
+  }
+}
+```
+</CodeGroup>
+
+`1875000` is ₦18,750.00 in kobo. With no `provider` in the request, Capisum uses the default you set for NGN in the dashboard. See [Configure routing](/services/routing).
+
+## Temporary or permanent
+
+<Columns cols={2}>
+  <Card title="Temporary account" icon="hourglass-half">
+    One account for one payment. You set the amount and how long it stays open. Best for checkout, invoices and bookings.
+
+    **Providers:** Fincra, Flutterwave, Paystack and PalmPay, in NGN.
+  </Card>
+  <Card title="Permanent account" icon="infinity">
+    A customer's own account number, reused for every payment they make. Best for wallets, repeat trade customers and subscriptions.
+
+    **Providers:** Fincra (NGN, GHS, KES), Flutterwave, Paystack and PalmPay (NGN).
+  </Card>
+</Columns>
+
+## Why businesses use it
+
+<Columns cols={2}>
+  <Card title="Reconciliation done for you" icon="list-check">
+    Each payment names the customer and the account it was paid into. No more matching narrations against statements.
+  </Card>
+  <Card title="Customers already know how" icon="hand-pointer">
+    Any customer with a bank app can pay. There's no card to enter and nothing to install.
+  </Card>
+  <Card title="Fulfil in real time" icon="bolt">
+    Release orders automatically as soon as `transaction.settled` arrives, day or night.
+  </Card>
+  <Card title="Your accounts, your money" icon="vault">
+    Accounts are issued by your own provider account, and the money settles there. Capisum never holds funds.
+  </Card>
+  <Card title="One API, several providers" icon="shuffle">
+    Use Fincra, Flutterwave, Paystack or PalmPay with the same request. Change the default provider in the dashboard, not in your code.
+  </Card>
+  <Card title="Works for every business size" icon="store">
+    A single online shop, a marketplace of sellers or a wholesaler sending hundreds of invoices.
+  </Card>
+</Columns>
+
+## Good to know
+
+<AccordionGroup>
+  <Accordion title="The customer pays the wrong amount">
+    Capisum records the amount the provider reports and doesn't compare it with the amount you set. Compare `data.amount` with the order total before you fulfil, and treat a short or extra payment as a case for your team.
+  </Accordion>
+  <Accordion title="The payment window closes">
+    Capisum doesn't mark a temporary account as expired. Run your own timer from `details.expires_at`, and open a new account if the customer comes back later.
+  </Accordion>
+  <Accordion title="The customer needs a refund">
+    Capisum has no refund endpoint yet. Refund from your provider's dashboard.
+  </Accordion>
+  <Accordion title="You don't have a provider account yet">
+    Ask us from the dashboard's **Get started** panel. We'll point you to a provider that fits, and the provider approves your business. See [Getting your provider accounts](/guides/provider-onboarding).
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  **Coming soon:** Capisum Checkout, a hosted page where you choose which payment methods your customers see, including Pay with Transfer and cards.
+</Note>
+
+## Build it
+
+<Columns cols={2}>
+  <Card title="Take payments in an online store" icon="cart-shopping" href="/use-cases/online-store">
+    A temporary account per order, a countdown at checkout and orders marked paid automatically.
+  </Card>
+  <Card title="Get paid for invoices and orders" icon="file-invoice-dollar" href="/use-cases/invoices-and-orders">
+    An exact-amount account per invoice, or a standing account for each trade customer.
+  </Card>
+  <Card title="Fund wallets by bank transfer" icon="wallet" href="/use-cases/wallet-funding">
+    A permanent account for each user, credited once per transfer.
+  </Card>
+  <Card title="Virtual accounts reference" icon="building-columns" href="/services/virtual-accounts">
+    Every field, provider requirement and error for accounts.
+  </Card>
+</Columns>

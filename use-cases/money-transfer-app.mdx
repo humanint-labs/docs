@@ -1,0 +1,368 @@
+---
+title: "Build a money transfer app"
+sidebarTitle: "Money transfer app"
+description: "Let senders fund by bank transfer or stablecoins, verify recipients, and pay out to Nigerian bank accounts or Ghanaian and Kenyan mobile money wallets through your own provider accounts."
+keywords: ["money transfer app", "remittance", "send money home", "diaspora", "virtual account", "stablecoin funding", "USDT", "account verification", "payout", "mobile money", "NGN", "GHS", "KES", "Fincra", "Paystack", "Quidax", "Bitnob"]
+icon: "globe"
+---
+
+**Build an app where people fund a balance, add a recipient, and get money to a bank account in Nigeria or a mobile money wallet in Ghana or Kenya, all through the provider accounts you already own.**
+
+<Frame>
+  <img src="/images/use-cases/money-transfer-app.jpg" alt="A small desk globe showing Africa and Europe, standing on a wooden shelf" />
+</Frame>
+
+## At a glance
+
+<Columns cols={3}>
+  <Card title="Who it's for" icon="users">
+    Remittance and transfer apps where senders top up a balance and send money home.
+  </Card>
+  <Card title="What your sender gets" icon="mobile-screen">
+    Their own account number to top up, a confirmed recipient name, and status updates until the money lands.
+  </Card>
+  <Card title="What you'll use" icon="plug">
+    Virtual Accounts, crypto deposit addresses, account verification and payouts on Fincra, Paystack, Flutterwave, PalmPay, Quidax or Bitnob.
+  </Card>
+</Columns>
+
+<Note>
+  **Capisum doesn't convert currencies.** Each payout is paid in the `currency` you send, from your balance in that currency at the provider. Keep a funded balance in every payout currency (NGN, GHS, KES) at your providers, and convert outside Capisum, for example in your Quidax or provider dashboard or through your own treasury process. Conversion through Capisum is planned. See [Currency conversion](/services/currency-conversion).
+</Note>
+
+## How it works
+
+```mermaid
+flowchart TB
+  subgraph row1 [" "]
+    direction LR
+    A["Sender tops up"] --> B["Credit balance"] --> C["Verify recipient"]
+  end
+  subgraph row2 [" "]
+    direction LR
+    D["Send payout"] --> E["Payout webhook"] --> F["Notify sender"]
+  end
+  row1 --> row2
+  style row1 fill:none,stroke:none
+  style row2 fill:none,stroke:none
+```
+
+1. The sender tops up by bank transfer into their own Virtual Account, or by sending USDT to their deposit address.
+2. You credit their in-app balance when you receive `transaction.settled`.
+3. The sender adds a recipient, and you confirm the account holder's name.
+4. You send the payout to the recipient's bank account or mobile money wallet.
+5. You receive `payout.completed`, `payout.failed` or `payout.review_required`.
+6. You tell the sender what happened.
+
+## Before you start
+
+- **Connect your providers** in the dashboard, in the same environment as your API key. The provider approves your business, runs KYC and holds the funds. See [Provider onboarding](/guides/provider-onboarding).
+- **Set your defaults** per Virtual Account currency, crypto asset and payout currency, or send `provider` on each request. A default always wins. See [Configure routing](/services/routing).
+- **Fund your payout balances** in NGN, GHS and KES at the providers that pay out. Capisum never holds money.
+- **Register your webhook endpoint** in the dashboard and keep its signing secret on your server. See [Webhooks](/guides/webhooks).
+
+### Supported corridors
+
+| Payout currency | Rail | Providers |
+| --- | --- | --- |
+| NGN | Bank account | Fincra, Paystack, Flutterwave, PalmPay, Quidax (from your Quidax NGN wallet) |
+| GHS | Bank account, mobile money | Fincra, Paystack |
+| KES | Mobile money | Fincra, Paystack |
+| KES | Bank account | Fincra |
+
+Read the live list from [`GET /v1/payouts/capabilities`](/api-reference) rather than hardcoding it. Bitnob issues deposit addresses only: it doesn't send payouts or verify accounts.
+
+## Build it
+
+<Steps>
+  <Step title="Let the sender top up">
+    Give each sender a permanent NGN Virtual Account, or a USDT deposit address for stablecoin top-ups. Both need a Capisum customer first. The full flows are in [Fund wallets by bank transfer](/use-cases/wallet-funding) and [Accept stablecoin top-ups](/use-cases/crypto-funding).
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST https://api.capisum.com/v1/pay-in-destinations \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+        "type": "bank_account",
+        "currency": "NGN",
+        "metadata": { "bvn": "12345678901" }
+      }'
+    ```
+
+    ```javascript Node.js
+    const res = await fetch("https://api.capisum.com/v1/pay-in-destinations", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        customer_id: sender.capisumCustomerId,
+        type: "bank_account", // or "crypto_address" with currency "USDT" and network "trc20"
+        currency: "NGN",
+        metadata: { bvn: sender.bvn },
+      }),
+    });
+    const { data: account } = await res.json();
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+      ```json
+      {
+        "data": {
+          "id": "pid_8b7e6d5c4b3a2f1e0d9c8b",
+          "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+          "type": "bank_account",
+          "currency": "NGN",
+          "status": "active",
+          "reusable": true,
+          "provider": "flutterwave",
+          "details": {
+            "account_number": "7824822527",
+            "bank_name": "WEMA BANK",
+            "account_name": "Chinedu Obi"
+          }
+        }
+      }
+      ```
+    </Accordion>
+
+    Store the `pid_…` ID and show `details` on the sender's "Add money" screen. For stablecoins, send `type: "crypto_address"`, `currency: "USDT"` and `network: "trc20"` instead: Quidax or Bitnob returns `details.address` and `details.network`.
+  </Step>
+  <Step title="Credit the sender's balance">
+    Every top-up arrives as its own `pay_in` transaction with `customer_id` and `pay_in_destination_id`. Credit `data.amount` in `data.currency` when `transaction.settled` arrives, once per transaction ID (see [Handle webhooks](#handle-webhooks)). Run a reconciliation job too, in case a webhook is late.
+
+    <CodeGroup>
+    ```bash cURL
+    curl "https://api.capisum.com/v1/transactions?type=pay_in&status=settled&created_after=2026-12-17T00:00:00Z" \
+      -H "Authorization: Bearer cps_test_..."
+    ```
+
+    ```javascript Node.js
+    const url = new URL("https://api.capisum.com/v1/transactions");
+    url.search = new URLSearchParams({ type: "pay_in", status: "settled", created_after: since });
+    const { data } = await (await fetch(url, { headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` } })).json();
+    for (const tx of data) await creditBalance(tx); // no-op if tx.id is already credited
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+      ```json
+      {
+        "data": [
+          {
+            "id": "2c1f4e6a-8b3d-4f7a-9e21-5d6c7b8a9f01",
+            "type": "pay_in",
+            "status": "settled",
+            "amount": 30000000,
+            "currency": "NGN",
+            "customer_id": "cus_3f9a1c2b7d4e8f0a1b2c3d",
+            "pay_in_destination_id": "pid_8b7e6d5c4b3a2f1e0d9c8b"
+          }
+        ],
+        "hasMore": false,
+        "nextCursor": null
+      }
+      ```
+    </Accordion>
+
+    `30000000` is ₦300,000.00. Crypto amounts use 8-decimal minor units, so 100 USDT is `10000000000`.
+  </Step>
+  <Step title="Verify the recipient">
+    When the sender adds a Nigerian bank account, look up the account holder's name, show it, and save the recipient once the sender confirms. Details are in [Confirm recipients before you send](/use-cases/recipient-verification).
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST https://api.capisum.com/v1/verify/account \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{ "account_number": "0123456789", "bank_id": "ng.gtbank", "currency": "NGN" }'
+    ```
+
+    ```javascript Node.js
+    const res = await fetch("https://api.capisum.com/v1/verify/account", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ account_number: "0123456789", bank_id: "ng.gtbank", currency: "NGN" }),
+    });
+    const { data } = await res.json(); // show data.account_name to the sender
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+      ```json
+      {
+        "data": {
+          "provider": "fincra",
+          "account_name": "NGOZI EZE",
+          "account_number": "0123456789",
+          "bank_id": "ng.gtbank",
+          "currency": "NGN"
+        }
+      }
+      ```
+    </Accordion>
+
+    Mobile money numbers can't be verified through Capisum, so confirm them in your own flow.
+  </Step>
+  <Step title="Send the transfer">
+    Debit the sender's balance in your ledger, then create the payout. Use your own transfer ID as the `X-Idempotency-Key` and `reference`, so a retry never pays twice. The full flow, with mobile money, is in [Send transfers and withdrawals](/use-cases/transfers-and-withdrawals).
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST https://api.capisum.com/v1/transactions/payout \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -H "X-Idempotency-Key: trf_8kq2m4zp1x7n3vda" \
+      -d '{
+        "amount": "25000000",
+        "currency": "NGN",
+        "reference": "trf_8kq2m4zp1x7n3vda",
+        "description": "Transfer to Ngozi Eze",
+        "destination": {
+          "type": "bank_account",
+          "rail": "bank_transfer",
+          "bank_id": "ng.gtbank",
+          "account_number": "0123456789",
+          "account_name": "NGOZI EZE"
+        }
+      }'
+    ```
+
+    ```javascript Node.js
+    const res = await fetch("https://api.capisum.com/v1/transactions/payout", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": transfer.id, // "trf_8kq2m4zp1x7n3vda"
+      },
+      body: JSON.stringify({
+        amount: String(transfer.amountMinor),
+        currency: "NGN",
+        reference: transfer.id,
+        destination: {
+          type: "bank_account",
+          rail: "bank_transfer",
+          bank_id: recipient.bankId,
+          account_number: recipient.accountNumber,
+          account_name: recipient.accountName,
+        },
+      }),
+    });
+    const { data: payout } = await res.json(); // store payout.id on the transfer
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+      ```json
+      {
+        "data": {
+          "id": "7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f",
+          "type": "payout",
+          "status": "queued",
+          "amount": 25000000,
+          "currency": "NGN",
+          "provider": "fincra",
+          "reference": "trf_8kq2m4zp1x7n3vda",
+          "failure": null,
+          "routing": { "source": "currency_default", "selected_provider": "fincra" }
+        }
+      }
+      ```
+    </Accordion>
+
+    `25000000` is ₦250,000.00. `queued` means Capisum accepted the payout, not that money moved.
+  </Step>
+</Steps>
+
+## Handle webhooks
+
+Capisum signs each delivery and retries failures with the same `X-Capisum-Delivery-Id`, so verify the signature and dedupe before you act.
+
+| Event | When | What to do |
+| --- | --- | --- |
+| `transaction.settled` | A top-up is confirmed | Credit the sender's balance once |
+| `payout.completed` | The recipient was paid | Mark the transfer delivered and notify the sender |
+| `payout.failed` | The payout failed | Return the funds to the sender's balance and notify them |
+| `payout.review_required` | The payout needs your attention | Alert your team. Don't send a new payout. |
+
+<Accordion title="Example webhook handler (Node.js)" icon="code">
+  ```javascript
+  import { createHmac, timingSafeEqual } from "node:crypto";
+
+  // Call with the raw request body (a string) and the request headers.
+  export async function handleCapisumWebhook(rawBody, headers, db) {
+    const timestamp = headers["x-capisum-timestamp"] ?? "";
+    const signature = headers["x-capisum-signature"] ?? "";
+    const expected = createHmac("sha256", process.env.CAPISUM_WEBHOOK_SECRET)
+      .update(`${timestamp}.${rawBody}`)
+      .digest("hex");
+    const a = Buffer.from(expected);
+    const b = Buffer.from(signature);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return 401;
+
+    const deliveryId = headers["x-capisum-delivery-id"];
+    if (await db.deliveries.exists(deliveryId)) return 200; // already handled
+
+    const { event, transaction_id, data } = JSON.parse(rawBody);
+    await db.transaction(async (tx) => {
+      if (event === "transaction.settled" && data.type === "pay_in") {
+        await tx.ledger.credit({ customerId: data.customer_id, amount: data.amount, currency: data.currency, sourceId: transaction_id }); // unique on sourceId
+      } else if (event.startsWith("payout.")) {
+        await tx.transfers.applyPayoutEvent(transaction_id, event, data.failure); // never move back from a final state
+      }
+      await tx.deliveries.insert(deliveryId);
+    });
+    return 200;
+  }
+  ```
+</Accordion>
+
+## What can go wrong
+
+<AccordionGroup>
+  <Accordion title="The payout request times out">
+    You don't know if Capisum created it. Send the same request with the same `X-Idempotency-Key`: Capisum returns the payout it already created. Never retry with a new key.
+  </Accordion>
+  <Accordion title="Your NGN balance at the provider runs low">
+    The provider rejects the payout and it moves to `manual_review` with `failure.code` `PROVIDER_FAILED`. Top up, then retry it. Check balances first with `GET /v1/providers/{slug}/balance`.
+  </Accordion>
+  <Accordion title="The payout needs review">
+    You receive `payout.review_required`. Keep the transfer "sending", fix the cause, check with the provider, then call `POST /v1/transactions/{id}/retry`. See [Send transfers and withdrawals](/use-cases/transfers-and-withdrawals).
+  </Accordion>
+  <Accordion title="No provider is set for the currency">
+    The request fails with `404 NO_ROUTE_FOUND`. Set a default in the dashboard or send `provider`. A disconnected default fails with `400 PROVIDER_NOT_CONNECTED`.
+  </Accordion>
+  <Accordion title="The recipient's name doesn't match">
+    Show the name from `POST /v1/verify/account` and let the sender cancel. Never pay an account the sender hasn't confirmed.
+  </Accordion>
+</AccordionGroup>
+
+## Go live
+
+<Card title="Go-live checklist" icon="rocket">
+  - Connect live provider accounts and set live defaults for every currency and asset you use.
+  - Fund your live NGN, GHS and KES payout balances at your providers.
+  - Register a live webhook endpoint and store its signing secret server-side.
+  - Switch to a `cps_live_` key and create customers and accounts again.
+  - Send one small real top-up and one small transfer end to end.
+  - Alert your team on `payout.review_required` and `payout.failed`.
+</Card>
+
+## API reference
+
+<Columns cols={2}>
+  <Card title="POST /v1/customers" href="/api-reference/customers/create-customer" />
+  <Card title="POST /v1/pay-in-destinations" href="/api-reference/virtual-accounts/create-pay-in-destination" />
+  <Card title="GET /v1/transactions" href="/api-reference/transactions/list-transactions" />
+  <Card title="POST /v1/verify/account" href="/api-reference/verification/verify-bank-account" />
+  <Card title="GET /v1/payouts/capabilities" href="/api-reference" />
+  <Card title="POST /v1/transactions/payout" href="/api-reference/transactions/create-payout" />
+</Columns>

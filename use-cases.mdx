@@ -1,50 +1,77 @@
 ---
 title: "Use cases"
 sidebarTitle: "All use cases"
-description: "End-to-end walkthroughs for common payment flows built on Capisum: wallet funding, payouts, account verification, crypto payments, online payments and online stores."
-keywords: ["use cases", "integration guides", "wallet funding", "virtual accounts", "payouts", "account verification", "crypto payments", "online payments", "online store", "e-commerce"]
+description: "What businesses build with Capisum: Pay with Transfer, embedded banking, money transfer apps, online stores and trade, all through provider accounts they own."
+keywords: ["use cases", "pay with transfer", "embedded banking", "embedded finance", "remittance", "money transfer app", "wallet funding", "stablecoins", "payouts", "e-commerce", "online store", "invoices", "suppliers", "trade"]
 icon: "lightbulb"
 ---
 
-Each use case walks through one business flow from start to finish: the problem, what you need before you start, which providers support it, the API calls in order, the webhooks to handle, what can go wrong, and the endpoints involved. Every guide uses capabilities that work today, through the provider accounts you connect.
+**See what you can build, then follow the guide end to end.** Capisum connects to the payment providers you already use, such as Fincra, Flutterwave, Paystack, PalmPay, Quidax and Bitnob, and gives you one API for accounts, collections and transfers. Your money stays in your own provider accounts.
+
+## Solutions
+
+<Card title="Pay with Transfer" icon="money-bill-transfer" href="/use-cases/pay-with-transfer" img="/images/use-cases/pay-with-transfer.jpg" cta="How Pay with Transfer works">
+  Open an account number for each order or customer, ask them to transfer to it, get notified the moment the credit lands and fulfil the order automatically.
+</Card>
+
+<Card title="Embedded banking" icon="building-columns" href="/use-cases/embedded-banking" img="/images/use-cases/embedded-banking.jpg" cta="How embedded banking works">
+  Put banking inside your own app: assign each customer an account number, collect money into it and send money out to banks and mobile money wallets.
+</Card>
+
+## Step-by-step builds
+
+### For fintechs
+
+Money transfer and remittance apps, digital wallets and stablecoin apps.
 
 <Columns cols={2}>
-  <Card title="Fund digital wallets" icon="wallet" href="/use-cases/wallet-funding">
-    Give each user a dedicated bank account number and credit their in-app balance when they transfer money in.
+  <Card title="Build a money transfer app" icon="globe" href="/use-cases/money-transfer-app" img="/images/use-cases/money-transfer-app.jpg">
+    Senders fund by bank transfer or stablecoins, you verify the recipient, and money lands in Nigeria, Ghana or Kenya.
   </Card>
-  <Card title="Automate business payouts" icon="money-bill-transfer" href="/use-cases/business-payouts">
-    Pay vendors, sellers or contractors from your provider balance without duplicates.
+  <Card title="Fund wallets by bank transfer" icon="wallet" href="/use-cases/wallet-funding" img="/images/use-cases/wallet-funding.jpg">
+    Give every user their own account number and credit their balance the moment a transfer lands.
   </Card>
-  <Card title="Verify bank accounts" icon="user-check" href="/use-cases/bank-account-verification">
-    Confirm the account name before you save a bank account or send money.
+  <Card title="Accept stablecoin top-ups" icon="coins" href="/use-cases/crypto-funding" img="/images/use-cases/crypto-funding.jpg">
+    A personal USDT or USDC deposit address for each user, credited once the deposit settles.
   </Card>
-  <Card title="Accept crypto payments" icon="coins" href="/use-cases/crypto-payments">
-    Take stablecoin and crypto deposits for top-ups or individual orders.
+  <Card title="Send transfers and withdrawals" icon="paper-plane" href="/use-cases/transfers-and-withdrawals" img="/images/use-cases/transfers-and-withdrawals.jpg">
+    Pay recipients and process withdrawals without ever sending the same transfer twice.
   </Card>
-  <Card title="Collect online payments" icon="hand-holding-dollar" href="/use-cases/online-payments">
-    Get paid for an invoice, booking or bill by bank transfer or crypto.
+  <Card title="Confirm recipients before you send" icon="user-check" href="/use-cases/recipient-verification" img="/images/use-cases/recipient-verification.jpg">
+    Show the account holder's name so the sender can confirm before any money moves.
   </Card>
-  <Card title="Take payments in an online store" icon="cart-shopping" href="/use-cases/online-store">
-    Collect from shoppers at checkout and mark orders paid automatically.
+</Columns>
+
+### For e-commerce and trade
+
+Online stores, marketplaces, wholesalers, distributors and importers.
+
+<Columns cols={2}>
+  <Card title="Take payments in an online store" icon="cart-shopping" href="/use-cases/online-store" img="/images/use-cases/online-store.jpg">
+    Pay with Transfer or crypto at checkout, with orders marked paid automatically.
+  </Card>
+  <Card title="Get paid for invoices and orders" icon="file-invoice-dollar" href="/use-cases/invoices-and-orders" img="/images/use-cases/invoices-and-orders.jpg">
+    An exact-amount account for each invoice, or a standing account for every regular trade customer.
+  </Card>
+  <Card title="Pay suppliers and sellers" icon="truck" href="/use-cases/supplier-payouts" img="/images/use-cases/supplier-payouts.jpg">
+    Settle marketplace sellers and pay supplier bills from your provider balance, one safe payout at a time.
   </Card>
 </Columns>
 
 <Note>
-**Coming soon:** Capisum Checkout, a hosted checkout page that lets you choose which payment methods and providers your customers see, with card payments. Until it launches, build checkout with the API, as shown in [Take payments in an online store](/use-cases/online-store).
+  **Coming soon:** Capisum Checkout, a hosted checkout page where you choose which payment methods and providers your customers see, with card payments. Currency conversion is planned too. Every guide here uses what works today.
 </Note>
 
-## Before any use case
+## Before you build
 
 <Steps>
-  <Step title="Connect a provider account">
-    Connect an account you own with a provider that supports the flow, or ask us to help you open one. See [Manage provider connections](/services/provider-connections).
+  <Step title="Connect your provider accounts">
+    Connect accounts you already own, or ask us to help you open one. See [Manage provider connections](/services/provider-connections).
   </Step>
-  <Step title="Create an API key and a webhook endpoint">
-    Start in sandbox with a `cps_test_` key. See [Authentication](/authentication), [Sandbox](/guides/sandbox) and [Webhooks](/guides/webhooks).
+  <Step title="Get a sandbox key and a webhook URL">
+    Start with a `cps_test_` key. See [Authentication](/authentication), [Sandbox](/guides/sandbox) and [Webhooks](/guides/webhooks).
   </Step>
-  <Step title="Pick the provider for each currency">
-    Set a default provider per currency or asset in the dashboard, or send `provider` with each request. See [Configure routing](/services/routing).
+  <Step title="Choose a provider per currency">
+    Set a default for each currency or asset in the dashboard, or send `provider` on each request. See [Configure routing](/services/routing).
   </Step>
 </Steps>
-
-For the full reference of each capability, see [Services](/services) and the [API reference](/api-reference).

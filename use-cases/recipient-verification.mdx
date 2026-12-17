@@ -1,0 +1,290 @@
+---
+title: "Confirm recipients before you send"
+sidebarTitle: "Recipient verification"
+description: "Resolve the account holder's name for a Nigerian bank account before your transfer app saves a recipient or sends money, let the sender confirm it, and pay through the same provider."
+keywords: ["recipient verification", "account name lookup", "name enquiry", "verify bank account", "beneficiary", "bank_id", "NGN", "mobile money", "money transfer", "payout"]
+icon: "user-check"
+---
+
+**Show the sender the real account holder's name before a single naira leaves, so one wrong digit never pays a stranger.**
+
+<Frame>
+  <img src="/images/use-cases/recipient-verification.jpg" alt="Railway tracks stretching ahead under a red stop signal" />
+</Frame>
+
+## At a glance
+
+<Columns cols={3}>
+  <Card title="Who it's for" icon="mobile-screen">
+    Transfer and remittance apps where senders add recipients in Nigeria.
+  </Card>
+  <Card title="What your sender sees" icon="circle-check">
+    "Send to ADA OKAFOR at Guaranty Trust Bank?" before they confirm.
+  </Card>
+  <Card title="What you'll use" icon="code">
+    The bank list, account verification and payouts, through Fincra, Paystack, Flutterwave, PalmPay or Quidax.
+  </Card>
+</Columns>
+
+## How it works
+
+```mermaid
+flowchart TB
+  subgraph row1 [" "]
+    direction LR
+    A["Sender picks bank"] --> B["Enters account number"] --> C["Capisum resolves name"]
+  end
+  subgraph row2 [" "]
+    direction LR
+    D["Sender confirms name"] --> E["Save recipient"] --> F["Send the transfer"]
+  end
+  row1 --> row2
+  style row1 fill:none,stroke:none
+  style row2 fill:none,stroke:none
+```
+
+1. Your app shows a bank list and the sender enters the recipient's account number.
+2. Your server asks Capisum for the account holder's name.
+3. The sender sees the name and confirms it's the person they mean.
+4. You save the recipient with its `bank_id` and verified name.
+5. Later transfers go to the saved recipient through the same provider.
+
+## Before you start
+
+- **A provider that verifies accounts**, connected in the same environment as your key, with its setup done (such as the IP allowlist `209.71.85.56` for Fincra, Flutterwave and PalmPay live). See [Provider onboarding](/guides/provider-onboarding).
+- **An NGN payout default.** Verification routes like a payout and the default wins over the request `provider`, so the provider that checks an account is the one that pays it. See [Routing](/services/routing).
+- **Your API key on your server only.** Never call Capisum from the browser or mobile app. See [Authentication](/authentication).
+
+| Provider | Currencies | Notes |
+| --- | --- | --- |
+| Fincra | NGN | Also passes GHS and KES lookups |
+| Paystack | NGN | Also passes GHS and KES lookups |
+| Flutterwave | NGN | Other currencies: `UNSUPPORTED_CURRENCY` |
+| PalmPay | NGN | Bank accounts only |
+| Quidax | NGN | Bank accounts only |
+
+This page covers Nigerian bank accounts. Test any GHS or KES lookup in sandbox before you rely on it. `GET /v1/capabilities` lists the connected providers that offer `account_verification` per currency.
+
+## Build it
+
+<Steps>
+  <Step title="Load the bank list">
+    Fetch the banks from your server and cache them. Use `name` as the label and `id` as the value. Add `&provider=<slug>` to show only banks your payout provider can pay.
+
+    <CodeGroup>
+    ```bash cURL
+    curl "https://api.capisum.com/v1/reference/banks?currency=NGN" \
+      -H "Authorization: Bearer cps_test_..."
+    ```
+
+    ```javascript Node.js
+    const res = await fetch("https://api.capisum.com/v1/reference/banks?currency=NGN", {
+      headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` },
+    });
+    const { data } = await res.json();
+    const options = data.banks.map((b) => ({ label: b.name, value: b.id }));
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+    ```json
+    {
+      "data": {
+        "currency": "NGN",
+        "country": "NG",
+        "banks": [
+          {
+            "id": "ng.gtbank",
+            "name": "Guaranty Trust Bank",
+            "bank_code": "058",
+            "supported_providers": ["fincra", "palmpay", "paystack", "flutterwave", "quidax"]
+          }
+        ]
+      },
+      "meta": { "request_id": "req_1a7b3c9d", "timestamp": "2026-12-17T09:00:00.000Z" }
+    }
+    ```
+    </Accordion>
+  </Step>
+  <Step title="Resolve the account name">
+    Once the sender has picked a bank and typed 10 digits, call verification from your server. It's synchronous and creates no transaction, so retrying is safe.
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST "https://api.capisum.com/v1/verify/account" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "account_number": "0123456789",
+        "bank_id": "ng.gtbank",
+        "currency": "NGN"
+      }'
+    ```
+
+    ```javascript Node.js
+    const res = await fetch("https://api.capisum.com/v1/verify/account", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ account_number: "0123456789", bank_id: "ng.gtbank", currency: "NGN" }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error.code);
+    const { account_name, provider } = body.data;
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+    ```json
+    {
+      "data": {
+        "provider": "paystack",
+        "account_name": "ADA OKAFOR",
+        "account_number": "0123456789",
+        "bank_code": "058",
+        "bank_id": "ng.gtbank",
+        "currency": "NGN"
+      },
+      "meta": { "request_id": "req_5d1a9c4e", "timestamp": "2026-12-17T09:00:05.000Z" }
+    }
+    ```
+    </Accordion>
+  </Step>
+  <Step title="Ask the sender to confirm">
+    Show `account_name` read-only, with the bank and account number, and ask "Is this who you want to pay?". Capisum returns the name only, with no match score. If you compare it with a name the sender typed, normalize both (case, spaces, titles), compare words in any order and send near-misses to review rather than rejecting them.
+  </Step>
+  <Step title="Save the recipient">
+    Store `bank_id`, `account_number`, the verified `account_name`, and `provider` with the verification time for your audit trail. Don't store `bank_code` for payouts: it's specific to the provider that checked the account. Verify again if the sender edits the bank or number.
+  </Step>
+  <Step title="Send money to the saved recipient">
+    Pay with the stored `bank_id` and the verified name as `destination.account_name`. Because verification and payouts follow the same NGN default, the provider that confirmed the account pays it. Here, ₦250,000 is `25000000` kobo.
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST "https://api.capisum.com/v1/transactions/payout" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -H "X-Idempotency-Key: trf_8kq2m4zp1x7n3vda" \
+      -d '{
+        "amount": "25000000",
+        "currency": "NGN",
+        "reference": "trf_8kq2m4zp1x7n3vda",
+        "destination": {
+          "type": "bank_account",
+          "rail": "bank_transfer",
+          "bank_id": "ng.gtbank",
+          "account_number": "0123456789",
+          "account_name": "ADA OKAFOR"
+        }
+      }'
+    ```
+
+    ```javascript Node.js
+    const res = await fetch("https://api.capisum.com/v1/transactions/payout", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": transfer.reference,
+      },
+      body: JSON.stringify({
+        amount: "25000000",
+        currency: "NGN",
+        reference: transfer.reference,
+        destination: {
+          type: "bank_account",
+          rail: "bank_transfer",
+          bank_id: recipient.bankId,
+          account_number: recipient.accountNumber,
+          account_name: recipient.accountName,
+        },
+      }),
+    });
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+    ```json
+    {
+      "data": {
+        "id": "7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f",
+        "type": "payout",
+        "status": "queued",
+        "amount": 25000000,
+        "currency": "NGN",
+        "provider": "paystack",
+        "reference": "trf_8kq2m4zp1x7n3vda",
+        "destination": {
+          "type": "bank_account",
+          "rail": "bank_transfer",
+          "bank_id": "ng.gtbank",
+          "account_number": "0123456789",
+          "account_name": "ADA OKAFOR"
+        }
+      },
+      "meta": { "request_id": "req_8e2c4a10", "timestamp": "2026-12-17T09:02:00.000Z" }
+    }
+    ```
+    </Accordion>
+
+    Follow the payout to completion in [Send transfers and withdrawals](/use-cases/transfers-and-withdrawals).
+  </Step>
+</Steps>
+
+<Warning>
+  **Mobile money numbers can't be verified through Capisum.** For GHS or KES mobile money recipients, ask the sender to pick the network (for example `MTN` or `SAFARICOM`), type the number twice, and enter the recipient's name. Show a clear confirmation screen, then send the payout with `type: "mobile_money"`, `mobile_money_code` and that name as `account_name`.
+</Warning>
+
+## Handle webhooks
+
+Verification sends no webhooks: the name comes back in the response, so show a loading state while the sender waits. The transfer you send afterwards does: listen for these payout events, covered in full in [Send transfers and withdrawals](/use-cases/transfers-and-withdrawals#handle-webhooks) and [Webhooks](/guides/webhooks).
+
+| Event | When | What to do |
+| --- | --- | --- |
+| `payout.completed` | The provider paid the recipient | Mark the transfer delivered |
+| `payout.failed` | The provider rejected the payout | Tell the sender; release their funds |
+| `payout.review_required` | The outcome needs checking | Verify the payout; don't resend |
+
+## What can go wrong
+
+<AccordionGroup>
+  <Accordion title="The account doesn't exist">
+    You get `INVALID_ACCOUNT` (400). Show "We couldn't find this account. Check the bank and account number." and don't save it.
+  </Accordion>
+  <Accordion title="The bank isn't recognised">
+    An unknown `bank_id` or missing field returns `VALIDATION_ERROR` (400). Refresh your cached bank list.
+  </Accordion>
+  <Accordion title="Your default provider can't verify accounts">
+    You get `UNSUPPORTED_OPERATION` (400). Capisum never falls back to another provider: make a provider from the table your NGN payout default. `NO_ROUTE_FOUND` (404) means no default and no `provider`.
+  </Accordion>
+  <Accordion title="The provider times out or blocks the request">
+    `PROVIDER_TIMEOUT` (502): show "We couldn't check this account right now" and let the sender retry. `PROVIDER_IP_NOT_WHITELISTED`: add `209.71.85.56` to the provider's allowlist.
+  </Accordion>
+  <Accordion title="Someone uses your form to look up strangers">
+    Heavy use returns `RATE_LIMIT_EXCEEDED` (429). Verify once after the sender stops typing, and rate-limit the step per user in your own app.
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  Never save or pay an account whose verification failed or timed out. Errors use the standard [error shape](/guides/errors).
+</Note>
+
+## Go live
+
+<Card title="Go-live checklist" icon="rocket">
+  - Connect your payout provider under **Live** and finish its setup, including the IP allowlist.
+  - Set the live NGN payout default.
+  - Verify a real account you control with your `cps_live_…` key and check the name.
+  - Rate-limit the verification step per sender in your app.
+  - Make sure mobile money recipients go through your manual confirmation screen.
+</Card>
+
+## API reference
+
+<Columns cols={2}>
+  <Card title="GET /v1/reference/banks" href="/api-reference" />
+  <Card title="POST /v1/verify/account" href="/api-reference/verification/verify-bank-account" />
+  <Card title="GET /v1/capabilities" href="/api-reference/providers/list-the-services-available-to-your-workspace" />
+  <Card title="POST /v1/transactions/payout" href="/api-reference/transactions/create-payout" />
+</Columns>
+
+Related: [Build a money transfer app](/use-cases/money-transfer-app), [Send transfers and withdrawals](/use-cases/transfers-and-withdrawals), [Verify bank accounts](/services/verify-bank-accounts).

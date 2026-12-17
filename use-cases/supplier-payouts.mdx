@@ -1,0 +1,387 @@
+---
+title: "Pay suppliers and sellers"
+sidebarTitle: "Supplier and seller payouts"
+description: "Settle marketplace sellers after delivery and pay supplier bills from your own provider balance, with verified bank accounts, no duplicate payments and webhook-driven status."
+keywords: ["supplier payments", "seller payouts", "marketplace settlement", "vendor payouts", "distributor payments", "pay bills", "idempotency", "manual review", "payout webhooks", "bank verification", "NGN", "GHS", "KES"]
+icon: "truck"
+---
+
+**Pay every supplier bill and seller settlement exactly once, to the right account, straight from your own provider balance.**
+
+<Frame>
+  <img src="/images/use-cases/supplier-payouts.jpg" alt="A hand picks a wooden sample board from a shelf of timber and material samples in a supplier's showroom" />
+</Frame>
+
+## At a glance
+
+<Columns cols={3}>
+  <Card title="Who it's for" icon="store">
+    Marketplaces settling sellers after delivery, and trading businesses paying suppliers and distributors.
+  </Card>
+  <Card title="What your supplier gets" icon="building-columns">
+    Money in their verified bank or mobile money account, with your bill reference.
+  </Card>
+  <Card title="What you'll use" icon="plug">
+    Account verification, provider balance, payouts and `payout.*` webhooks.
+  </Card>
+</Columns>
+
+## How it works
+
+```mermaid
+flowchart TB
+  subgraph row1 [" "]
+    direction LR
+    A["Supplier onboarded"] --> B["Account verified"] --> C["Bill approved"]
+  end
+  subgraph row2 [" "]
+    direction LR
+    D["Balance checked"] --> E["Payout sent"] --> F["Webhook updates bill"]
+  end
+  row1 --> row2
+  style row1 fill:none,stroke:none
+  style row2 fill:none,stroke:none
+```
+
+1. When a supplier or seller joins, you verify their bank account once.
+2. A bill is approved, or an order is delivered and the seller's settlement is due.
+3. Your payout job checks your balance at the provider.
+4. It creates one payout per bill, keyed by your bill ID.
+5. Webhooks tell you when each payout completes, fails or needs review.
+
+## Before you start
+
+<Steps>
+  <Step title="Connect a payout provider">
+    Connect a provider that pays out in your currency, in the same environment as your API key. Turn Paystack **Transfer OTP** off, and add `209.71.85.56` to the Fincra, Flutterwave and PalmPay live IP allowlists. See [Getting your provider accounts](/guides/provider-onboarding).
+  </Step>
+  <Step title="Fund your provider balance">
+    Payouts come from your balance at the provider, in the payout currency. Top it up in the provider's dashboard.
+  </Step>
+  <Step title="Set a default and a webhook">
+    Set a payout default per currency in the dashboard (it always wins over `provider`), and save your webhook endpoint and signing secret. See [Routing](/services/routing) and [Webhooks](/guides/webhooks).
+  </Step>
+</Steps>
+
+| Provider | Pays out in | Notes |
+| --- | --- | --- |
+| Fincra | NGN, GHS, KES | Bank and mobile money |
+| Paystack | NGN, GHS, KES | KES is mobile money only |
+| Flutterwave | NGN | Bank only |
+| PalmPay | NGN | Bank only |
+| Quidax | NGN, crypto | NGN from your Quidax NGN wallet |
+
+<Note>
+  Capisum doesn't convert currencies (planned). To pay a supplier in GHS, hold GHS at the provider. Bitnob payouts aren't available yet.
+</Note>
+
+## Build it
+
+<Steps>
+  <Step title="Verify the supplier's account once">
+    At onboarding, look up the account name and compare it with the supplier's registered name. Get `bank_id` values from [`GET /v1/reference/banks`](/api-reference). Verification covers NGN bank accounts.
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST "https://api.capisum.com/v1/verify/account" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -d '{
+        "account_number": "0123456789",
+        "bank_id": "ng.access_bank",
+        "currency": "NGN",
+        "provider": "paystack"
+      }'
+    ```
+
+    ```javascript Node.js
+    const res = await fetch("https://api.capisum.com/v1/verify/account", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        account_number: supplier.accountNumber,
+        bank_id: supplier.bankId,
+        currency: "NGN",
+        provider: "paystack",
+      }),
+    });
+    const { data } = await res.json();
+    await db.suppliers.update(supplier.id, { accountName: data.account_name, verified: true });
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+    ```json
+    {
+      "data": {
+        "provider": "paystack",
+        "account_name": "KANO GRAINS SUPPLY LTD",
+        "account_number": "0123456789",
+        "bank_code": "044",
+        "bank_id": "ng.access_bank",
+        "currency": "NGN"
+      },
+      "meta": { "request_id": "req_5d1a9c4e", "timestamp": "2026-12-17T08:00:02.000Z" }
+    }
+    ```
+    </Accordion>
+
+    Store `bank_id`, not `bank_code`: Capisum converts `bank_id` for whichever provider sends the payout. See [Confirm recipients before you send](/use-cases/recipient-verification).
+  </Step>
+  <Step title="Check your balance before the run">
+    Add up the bills due and compare with `available` (minor units). Balance calls ignore routing defaults, so name a connected provider in the path.
+
+    <CodeGroup>
+    ```bash cURL
+    curl "https://api.capisum.com/v1/providers/paystack/balance?currency=NGN" \
+      -H "Authorization: Bearer cps_test_..."
+    ```
+
+    ```javascript Node.js
+    const res = await fetch("https://api.capisum.com/v1/providers/paystack/balance?currency=NGN", {
+      headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` },
+    });
+    const { data } = await res.json();
+    if (data.available < totalDueMinor) await alertFinance("Top up Paystack NGN before the run");
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+    ```json
+    {
+      "data": { "provider": "paystack", "currency": "NGN", "available": 1250000000 },
+      "meta": { "request_id": "req_9a4f2c7e", "timestamp": "2026-12-17T08:00:03.000Z" }
+    }
+    ```
+    </Accordion>
+  </Step>
+  <Step title="Send one payout per bill">
+    There is no bulk endpoint, so loop. Derive `X-Idempotency-Key` and `reference` from your bill ID: if the job crashes and reruns, Capisum returns the payout it already created instead of paying twice. On `429`, wait for `retry-after` and resend with the **same** key.
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST "https://api.capisum.com/v1/transactions/payout" \
+      -H "Authorization: Bearer cps_test_..." \
+      -H "Content-Type: application/json" \
+      -H "X-Idempotency-Key: bill-2026-0412-0031" \
+      -d '{
+        "amount": "87500000",
+        "currency": "NGN",
+        "reference": "supbill_2026_0412_0031",
+        "description": "Bill 2026-0412-0031: 50 bags of rice",
+        "destination": {
+          "type": "bank_account",
+          "rail": "bank_transfer",
+          "bank_id": "ng.access_bank",
+          "account_number": "0123456789",
+          "account_name": "KANO GRAINS SUPPLY LTD"
+        },
+        "metadata": { "supplier_id": "sup_118", "bill_id": "2026-0412-0031" }
+      }'
+    ```
+
+    ```javascript Node.js
+    async function payBill(bill) {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const res = await fetch("https://api.capisum.com/v1/transactions/payout", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${process.env.CAPISUM_API_KEY}`,
+            "Content-Type": "application/json",
+            "X-Idempotency-Key": `bill-${bill.id}`, // one key = one bill, forever
+          },
+          body: JSON.stringify({
+            amount: String(bill.amountMinor),
+            currency: "NGN",
+            reference: `supbill_${bill.id.replaceAll("-", "_")}`, // 16-50 chars, lowercase
+            description: bill.description,
+            destination: {
+              type: "bank_account",
+              rail: "bank_transfer",
+              bank_id: bill.supplier.bankId,
+              account_number: bill.supplier.accountNumber,
+              account_name: bill.supplier.accountName,
+            },
+            metadata: { supplier_id: bill.supplier.id, bill_id: bill.id },
+          }),
+        });
+        if (res.status === 429) {
+          const wait = Number(res.headers.get("retry-after") ?? 2 ** attempt);
+          await new Promise((r) => setTimeout(r, wait * 1000));
+          continue; // same key, so this can never create a second payout
+        }
+        const body = await res.json();
+        if (!res.ok) throw Object.assign(new Error(body.error.message), body.error);
+        return body.data; // store data.id on the bill, status "sending"
+      }
+      throw new Error("Rate limited: pick this bill up in the next run");
+    }
+
+    for (const bill of await loadApprovedBills()) {
+      if (bill.supplier.verified) await payBill(bill);
+    }
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+    ```json
+    {
+      "data": {
+        "id": "7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f",
+        "type": "payout",
+        "status": "queued",
+        "amount": 87500000,
+        "currency": "NGN",
+        "provider": "paystack",
+        "reference": "supbill_2026_0412_0031",
+        "failure": null,
+        "metadata": { "supplier_id": "sup_118", "bill_id": "2026-0412-0031" },
+        "routing": { "source": "currency_default", "selected_provider": "paystack" }
+      },
+      "meta": { "request_id": "req_3b9e7a21", "timestamp": "2026-12-17T08:01:00.000Z" }
+    }
+    ```
+    </Accordion>
+
+    `87500000` is ₦875,000.00. `queued` means Capisum accepted the payout, not that money moved. For GHS or KES suppliers, send a `mobile_money` destination with `mobile_money_code` (such as `MTN`), or `bank_code` for a bank. See [Send money](/services/send-money).
+  </Step>
+  <Step title="Follow each payout to a final status">
+    Update bills from [webhooks](#handle-webhooks). If one is missing, read the payout with `GET /v1/transactions/{id}`, or ask the provider with `POST /v1/transactions/{id}/verify`.
+  </Step>
+  <Step title="Handle payouts that need review">
+    On `payout.review_required`, never create a new payout for that bill: the original might still pay. Read `failure.provider_message`, fix the cause (top up, fix the IP allowlist), then retry it.
+
+    <CodeGroup>
+    ```bash cURL
+    curl -X POST "https://api.capisum.com/v1/transactions/7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f/retry" \
+      -H "Authorization: Bearer cps_test_..."
+    ```
+
+    ```javascript Node.js
+    await fetch(`https://api.capisum.com/v1/transactions/${bill.payoutId}/retry`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.CAPISUM_API_KEY}` },
+    });
+    ```
+    </CodeGroup>
+
+    <Accordion title="Response">
+    ```json
+    {
+      "data": {
+        "id": "7f3c2a1e-4b5d-4c6e-9f80-1a2b3c4d5e6f",
+        "type": "payout",
+        "status": "queued",
+        "provider": "paystack",
+        "reference": "supbill_2026_0412_0031"
+      }
+    }
+    ```
+    </Accordion>
+
+    To give up instead, resolve it as failed in the dashboard.
+  </Step>
+</Steps>
+
+## Handle webhooks
+
+Each delivery carries `X-Capisum-Event`, `X-Capisum-Delivery-Id`, `X-Capisum-Timestamp` and `X-Capisum-Signature` (HMAC-SHA256 hex of `{timestamp}.{raw_body}`). Dedupe on `X-Capisum-Delivery-Id`, and never move a bill back from a final state.
+
+| Event | When | What to do |
+| --- | --- | --- |
+| `payout.completed` | The supplier was paid | Mark the bill paid, send a remittance note |
+| `payout.failed` | The payout failed for good | Mark unpaid; pay again with a new key |
+| `payout.review_required` | The payout needs a human | Alert finance; retry, don't recreate |
+| `transaction.refunded` | The provider reversed a paid payout | Mark the bill unpaid |
+
+<Accordion title="Example webhook handler (Node.js)" icon="code">
+```javascript
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+// Call with the raw request body (a string) and the request headers.
+// Return 401 on a bad signature and 200 otherwise.
+export async function handleCapisumWebhook(rawBody, headers, db) {
+  const timestamp = headers["x-capisum-timestamp"] ?? "";
+  const signature = headers["x-capisum-signature"] ?? "";
+  const expected = createHmac("sha256", process.env.CAPISUM_WEBHOOK_SECRET)
+    .update(`${timestamp}.${rawBody}`)
+    .digest("hex");
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return 401;
+
+  const deliveryId = headers["x-capisum-delivery-id"];
+  if (await db.deliveries.exists(deliveryId)) return 200; // already handled
+
+  const { event, transaction_id, data } = JSON.parse(rawBody);
+  const next = {
+    "payout.initiated": "sending",
+    "payout.completed": "paid",
+    "payout.failed": "failed",
+    "payout.review_required": "needs_review",
+    "transaction.refunded": "reversed",
+  }[event];
+
+  await db.transaction(async (tx) => {
+    const bill = await tx.bills.findByCapisumId(transaction_id);
+    const final = ["paid", "failed", "reversed"].includes(bill?.status);
+    const reversal = event === "transaction.refunded" && bill?.status === "paid";
+    if (bill && next && (!final || reversal)) {
+      await tx.bills.update(bill.id, { status: next, failure: data.failure });
+    }
+    await tx.deliveries.insert(deliveryId);
+  });
+  return 200;
+}
+```
+</Accordion>
+
+## What can go wrong
+
+<AccordionGroup>
+  <Accordion title="The request times out">
+    You don't know if the payout was created. Resend the same request with the same `X-Idempotency-Key`: you get the original payout back. Never retry with a new key.
+  </Accordion>
+  <Accordion title="Your job runs twice for the same bill">
+    The same key returns the first payout, so nothing is paid twice. A reused `reference` with a different key gets `409 ALREADY_EXISTS`.
+  </Accordion>
+  <Accordion title="You hit the rate limit">
+    `429 RATE_LIMIT_EXCEEDED`. Limits are per API key per minute: wait for `retry-after` and resend with the same key.
+  </Accordion>
+  <Accordion title="Your balance is too low">
+    The provider rejects the payout and it moves to `manual_review` with `failure.code` `PROVIDER_FAILED`. Top up, then retry it.
+  </Accordion>
+  <Accordion title="The provider is down or unclear">
+    A paused provider leaves the payout `queued` (`CIRCUIT_OPEN`) and nothing is sent. A timeout puts it in `uncertain` while Capisum keeps checking. Keep the bill "sending" and don't recreate it.
+  </Accordion>
+  <Accordion title="No provider is set up for the currency">
+    `404 NO_ROUTE_FOUND` (no default, no `provider`), `400 PROVIDER_NOT_CONNECTED`, or `400 UNSUPPORTED_OPERATION` for a provider without payouts. Fix the default or connection.
+  </Accordion>
+</AccordionGroup>
+
+## Go live
+
+<Card title="Go-live checklist" icon="rocket">
+  - Connect providers in **live**, finish their setup, and use a `cps_live_…` key.
+  - Confirm your rails with `GET /v1/payouts/capabilities` on the live key.
+  - Set live payout defaults and register a live webhook endpoint.
+  - Fund your live provider balance.
+  - Verify a real supplier and pay one low-value bill before the first full run.
+  - Alert finance on `payout.review_required` and `payout.failed`.
+</Card>
+
+## API reference
+
+<Columns cols={2}>
+  <Card title="POST /v1/verify/account" href="/api-reference/verification/verify-bank-account" />
+  <Card title="GET /v1/providers/{slug}/balance" href="/api-reference/providers/get-provider-balance" />
+  <Card title="POST /v1/transactions/payout" href="/api-reference/transactions/create-payout" />
+  <Card title="GET /v1/transactions/{id}" href="/api-reference/transactions/get-transaction-by-id" />
+  <Card title="POST /v1/transactions/{id}/verify" href="/api-reference/transactions/verify-transaction" />
+  <Card title="POST /v1/transactions/{id}/retry" href="/api-reference/transactions/retry-payout-in-review" />
+</Columns>
+
+Related: [Get paid for invoices and orders](/use-cases/invoices-and-orders), [Take payments in an online store](/use-cases/online-store), [Send money](/services/send-money).

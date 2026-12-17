@@ -25,7 +25,7 @@
 
 **Service-first structure:** each service has one page under `services/` with the same H2 sections in order: Availability, Providers and countries, Before you start, Provider requirements, Make a request, Lifecycle, Errors, Webhooks, Next steps. `services.mdx` is the overview and lists every service as Available or Planned. Planned capabilities (currency conversion, cards and hosted checkout, refunds) are labelled planned, with no dates and no request examples. Keep Capisum's REST endpoints; never describe a generic transaction endpoint.
 
-**Use cases** (`use-cases/`) are end-to-end walkthroughs, one business flow each, with these H2 sections in order: The problem, How it works, Before you start, Supported providers, Build it, Handle webhooks, Handle errors, Go live, API reference. Publish a use case only when every step works today; planned pieces (Capisum Checkout, cards, refunds, conversion) appear only as a "coming soon" note with no endpoints.
+**Use cases** (`use-cases/`) open with two **solution pages** that explain an approach and its benefits: `pay-with-transfer` (an account number per order or customer, fulfil on `transaction.settled`) and `embedded-banking` (account numbers, collections and transfers inside the business's own app). Solution pages are concept-first (how it works in steps, benefits cards, who it's for, links to builds) with at most one short code example. They are written in Capisum's own words; never copy another company's copy. The rest are end-to-end builds for two audiences: **fintechs** (money transfer/remittance and wallet apps) and **e-commerce and trade** (online stores, marketplaces, wholesalers, distributors). They are visual and short (about 150–260 lines): a bold lede and a photo in `<Frame>` (`images/use-cases/<slug>.jpg`, Pexels, credits in `images/use-cases/CREDITS.md`), then H2s in order: At a glance (three cards), How it works (a two-row `flowchart TB` of three boxes per row, see any use case; no sequence diagrams), Before you start, Build it (`<Steps>` with cURL/Node.js `<CodeGroup>` and responses in `<Accordion>`), Handle webhooks (event table, handler in an accordion), What can go wrong (`<AccordionGroup>` of plain-language scenarios), Go live (checklist card), API reference (cards linking to endpoint pages). Publish a use case only when every step works today; planned pieces (Capisum Checkout, cards, refunds, currency conversion) appear only as a "coming soon" note with no endpoints.
 
 **Routing and provider connections** are set up in the dashboard. Document the dashboard steps and their effect on `/v1/*` requests (the `provider` field, defaults, `NO_ROUTE_FOUND`, `PROVIDER_NOT_CONNECTED`), never the dashboard's `/api/v1/*` endpoints.
 
@@ -59,8 +59,10 @@ services.mdx               # services overview (Available / Planned)
 services/*.mdx             # one page per service: virtual-accounts, collect-payments, send-money, verify-bank-accounts,
                            #   crypto-payments, currency-conversion (planned), routing, provider-connections
 use-cases.mdx              # use-case overview
-use-cases/*.mdx            # end-to-end walkthroughs: wallet-funding, business-payouts, bank-account-verification,
-                           #   crypto-payments, online-payments, online-store
+use-cases/*.mdx            # solutions: pay-with-transfer, embedded-banking; fintechs: money-transfer-app, wallet-funding, crypto-funding, transfers-and-withdrawals,
+                           #   recipient-verification; e-commerce and trade: online-store, invoices-and-orders,
+                           #   supplier-payouts (old slugs redirect in docs.json)
+images/use-cases/          # use-case photos (+ CREDITS.md, excluded via .mintignore)
 guides/*.mdx               # errors, flutterwave, idempotency, pagination, palmpay, provider-onboarding, sandbox, webhooks
                            #   (old guides/payouts, pay-ins, crypto-addresses, account-verification, providers and
                            #   provider-network redirect to services/* in docs.json `redirects`)
@@ -75,7 +77,7 @@ style.css, .mintignore     # .mintignore also excludes drafts/ and *.draft.mdx
   - **Guides tab** groups: Get started, Services, Use cases, Configure, API essentials.
   - **API reference tab** opens with the `api-reference` overview page; the rest is generated from `openapi.json`. Its endpoint groups are Providers, Customers, Virtual Accounts and Transactions, and each entry is an endpoint such as `GET /v1/providers`.
 - **Frontmatter:** every page has exactly `title`, `sidebarTitle`, `description`, `keywords` (an array) and `icon` (a Font Awesome name).
-- **Components:** use the built-in Mintlify components already in use: `<Steps>`/`<Step>`, `<Card>`/`<Columns>`, `<Tabs>`/`<Tab>`, `<Note>`, `<Tip>`, `<Info>`, `<Warning>`, `<ResponseExample>`. Pages have no MDX `import`s and there is no `snippets/` folder.
+- **Components:** use the built-in Mintlify components already in use: `<Steps>`/`<Step>`, `<Card>`/`<Columns>`, `<Tabs>`/`<Tab>`, `<CodeGroup>`, `<Accordion>`/`<AccordionGroup>`, `<Frame>`, `<Note>`, `<Tip>`, `<Info>`, `<Warning>`, `<ResponseExample>`. Pages have no MDX `import`s and there is no `snippets/` folder.
 - **Drafts:** name drafts `*.draft.mdx` or put them in `drafts/`.
 
 ## Guardrails
