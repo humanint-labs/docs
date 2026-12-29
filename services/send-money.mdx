@@ -301,6 +301,32 @@ If the provider blocks Capisum's IP, the payout stops with `failure.code` `PROVI
 
 `X-Idempotency-Key` is required on `POST /v1/transactions/payout`: 1 to 128 letters, digits, `_` or `-`. If Capisum already has a transaction for that key in your workspace, it returns that transaction and doesn't create or send another payout. It doesn't compare request bodies, so use a new key for each new payout and reuse the same key only when you retry the same request after a timeout. See [Idempotency](/guides/idempotency).
 
+### Handle a payout in review
+
+A payout moves to `manual_review` when Capisum can't safely decide what happens next. The most common reason is that the provider reported a failure after the payout was sent. The money may still have moved, so Capisum doesn't send it again. The payout waits until someone on your team decides.
+
+When this happens, you receive the `payout.review_required` webhook, and every active member of your workspace gets a dashboard notification and an email with a link to the payout. Decide who on your team handles these, so none are left waiting.
+
+<Steps>
+  <Step title="Open the payout">
+    Follow the link in the email, or open [Transactions](https://app.capisum.com/transactions) and filter by **Needs review**. The payout page shows why it was held.
+  </Step>
+  <Step title="Check with the provider">
+    Find the payout in your provider's dashboard and confirm whether the money left your account. Select **Refresh status** in Capisum to ask the provider again.
+  </Step>
+  <Step title="Decide">
+    - **The money didn't leave:** select **Retry** to send it again, or **Mark as failed** to close it.
+    - **The money left:** don't retry, because the recipient could be paid twice. If the payout stays in review after you refresh its status, contact the provider.
+    - **You can't tell:** contact the provider before you do anything else.
+  </Step>
+</Steps>
+
+<Warning>
+  If your integration listens only for `payout.failed`, it misses payouts that wait in review. Handle `payout.review_required` too, and don't refund your customer or send a new payout until the review is settled.
+</Warning>
+
+Members with the admin, developer or ops role can retry a payout or mark it as failed.
+
 ### Retry a payout from review
 
 A payout in `manual_review` can be sent again with `POST /v1/transactions/{id}/retry`. Capisum moves it back to `queued` and sends it to the same provider.
