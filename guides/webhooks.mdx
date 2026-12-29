@@ -16,7 +16,7 @@ Capisum sends **outgoing webhooks** to your server when a transaction status cha
 
 <Steps>
   <Step title="Configure your endpoint">
-    Add an HTTPS URL in the dashboard for **sandbox** or **live**. Capisum generates a signing secret when the endpoint is first created.
+    Add your URL in the dashboard for **Staging** or **Production**. It must meet the [URL requirements](#url-requirements). Capisum generates a signing secret when the endpoint is first created.
   </Step>
   <Step title="Create a payout or pay-in">
     When a provider reports a status change, Capisum maps it to a client event and queues a delivery.
@@ -27,6 +27,29 @@ Capisum sends **outgoing webhooks** to your server when a transaction status cha
 </Steps>
 
 Each organization has **one active endpoint per environment**. Sandbox and live deliveries never cross environments.
+
+## URL requirements
+
+| Environment | URL must start with | Address |
+| --- | --- | --- |
+| Staging | `https://` or `http://` | Public |
+| Production | `https://` | Public |
+
+A public address is one that can be reached from the internet. Private, local and internal addresses, such as `localhost` or `192.168.1.10`, aren't allowed in either environment. To test a receiver on your own machine, use a public tunnel such as ngrok, or a request inspection service such as [webhook.site](https://webhook.site).
+
+If a URL doesn't meet the requirements, the dashboard doesn't save it. The request fails with `400 VALIDATION_ERROR` and one of these messages:
+
+| Message | What to do |
+| --- | --- |
+| `Webhook URL must start with https:// in the production environment.` | Use an `https://` URL for production |
+| `Webhook URL must point to a public address. Private, local and internal addresses are not allowed.` | Use a public address or a public tunnel |
+| `Webhook URL must start with https:// or http://.` | Change the start of the URL to `https://` |
+
+Capisum also doesn't deliver to a saved URL that doesn't meet the requirements. The delivery is marked as failed and isn't retried automatically. Save a valid URL, then retry the delivery from the dashboard.
+
+## Who can manage webhooks
+
+You need the admin or developer role in your Capisum workspace to add, change or delete the webhook endpoint, and to retry or resend deliveries. Members with other roles can see the endpoint and its deliveries but can't change or resend them.
 
 ## Request format
 
@@ -118,7 +141,7 @@ Make your handler **idempotent**. Capisum may retry the same delivery, and dupli
 
 ## Retries
 
-Failed deliveries retry automatically:
+Failed deliveries retry automatically, unless your URL doesn't meet the [URL requirements](#url-requirements):
 
 | Setting | Value |
 | --- | --- |
@@ -126,7 +149,7 @@ Failed deliveries retry automatically:
 | Backoff | Exponential, starting at 60 seconds |
 | Timeout | 30 seconds per HTTP request |
 
-Monitor delivery status in the dashboard under **Webhooks → Outgoing**. You can retry failed deliveries manually from the dashboard when your endpoint is healthy again.
+Monitor delivery status in the dashboard under **Webhooks → Outgoing**. Members with the admin or developer role can retry failed deliveries manually from the dashboard when your endpoint is healthy again.
 
 ## Event catalog
 
@@ -335,8 +358,8 @@ Fired when a previously completed payout is reversed by the provider.
 ## Integration checklist
 
 <Steps>
-  <Step title="Expose an HTTPS endpoint">
-    Use a route dedicated to Capisum events. Local development tools like ngrok work for sandbox testing.
+  <Step title="Expose a public HTTPS endpoint">
+    Use a route dedicated to Capisum events. Production requires `https://`. For local testing, use a public tunnel such as ngrok. See [URL requirements](#url-requirements).
   </Step>
   <Step title="Register the URL in the dashboard">
     Open [Webhooks → Configuration](https://app.capisum.com/webhooks/config) and save your URL for the target environment. Copy the signing secret when it is first shown.
