@@ -294,7 +294,7 @@ Each delivery carries `X-Capisum-Event`, `X-Capisum-Delivery-Id`, `X-Capisum-Tim
 | Event | When | What to do |
 | --- | --- | --- |
 | `payout.completed` | The supplier was paid | Mark the bill paid, send a remittance note |
-| `payout.failed` | The payout failed for good | Mark unpaid; pay again with a new key |
+| `payout.failed` | The payout failed | If `failure.submitted_to_provider` is `false`, mark unpaid and pay again with a new key. If it's `true`, [check with the provider first](/services/send-money#before-you-replace-a-failed-payout) |
 | `payout.review_required` | The payout needs a human | Alert finance; retry, don't recreate |
 | `transaction.refunded` | The provider reversed a paid payout | Mark the bill unpaid |
 
@@ -321,7 +321,7 @@ export async function handleCapisumWebhook(rawBody, headers, db) {
   const next = {
     "payout.initiated": "sending",
     "payout.completed": "paid",
-    "payout.failed": "failed",
+    "payout.failed": data.failure?.submitted_to_provider === false ? "failed" : "needs_review", // may have been sent
     "payout.review_required": "needs_review",
     "transaction.refunded": "reversed",
   }[event];
@@ -353,7 +353,7 @@ export async function handleCapisumWebhook(rawBody, headers, db) {
     `429 RATE_LIMIT_EXCEEDED`. Limits are per API key per minute: wait for `retry-after` and resend with the same key.
   </Accordion>
   <Accordion title="Your balance is too low">
-    The provider refuses the payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up, confirm with the provider that it didn't pay, then retry it.
+    The provider refuses the payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up, confirm with the provider that it didn't pay, then retry it. With PalmPay, the payout can go straight to `failed` instead and can't be retried: confirm that it didn't pay, top up, then create a new payout with a new key.
   </Accordion>
   <Accordion title="The provider is down or unclear">
     A paused provider leaves the payout `queued` (`CIRCUIT_OPEN`) and nothing is sent. A timeout or a dropped connection puts it in `uncertain` while Capisum checks with the provider; it never sends it again on its own. Keep the bill "sending" and don't recreate it.

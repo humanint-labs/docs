@@ -51,7 +51,7 @@ Required `destination` fields per rail:
 
 ### Amounts
 
-Send `amount` in minor units, as an integer or a string of digits. Capisum returns it as an integer.
+Send `amount` in minor units, as a positive whole number: either an integer or a string that contains only digits, from `1` to `9007199254740991`. Anything else, such as `0`, a negative number, a decimal or a string with spaces, returns `400 VALIDATION_ERROR` with a field error for `amount`. Capisum returns the amount as an integer.
 
 | Currency | Minor unit | Example |
 | --- | --- | --- |
@@ -269,7 +269,7 @@ If the provider blocks Capisum's IP, the payout stops with `failure.code` `PROVI
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `amount` | Yes | Amount in minor units, as an integer or a string of digits. |
+| `amount` | Yes | Positive whole number in minor units, as an integer or a string of digits. See [Amounts](#amounts). |
 | `currency` | Yes for crypto | ISO currency or asset code, such as `NGN` or `USDT`. Defaults to `NGN` for bank and mobile money payouts. `asset` is a deprecated alias. |
 | `destination` | Yes | Where the money goes. See below. `recipient` is a deprecated alias. |
 | `provider` | When no default is set | Provider slug. Ignored when you've set a payout default for the currency. |
@@ -326,6 +326,23 @@ When this happens, you receive the `payout.review_required` webhook, and every a
 </Warning>
 
 Members with the admin, developer or ops role can retry a payout or mark it as failed.
+
+### Before you replace a failed payout
+
+`failed` doesn't always mean nothing was sent. Before you refund your customer or create a new payout, read `failure.submitted_to_provider` from the `payout.failed` webhook or from `GET /v1/transactions/{id}`.
+
+| `submitted_to_provider` | What it means | What to do |
+| --- | --- | --- |
+| `false` | No attempt was ever sent to the provider, so no money moved. | It's safe to replace. Fix the cause, then create a new payout with a new `X-Idempotency-Key`. |
+| `true` | At least one attempt was sent to the provider, including any before a retry. | Find the payout in your provider's dashboard and confirm that the recipient wasn't paid and the payout isn't still pending. Only then refund your customer or create a new payout. If you can't tell, contact the provider. |
+
+A payout can be `failed` with `submitted_to_provider` set to `true`, for example, when:
+
+- PalmPay rejected it because your PalmPay balance is too low. You can't retry this payout. Fund the account, then create a new one.
+- Someone on your team marked it as failed or not processed in the dashboard after it was sent.
+- The provider failed the last attempt Capisum allows (`PROVIDER_FAILED_MAX_ATTEMPTS`).
+
+If the provider later confirms that a `failed` payout was paid, Capisum moves it to `completed` and sends `payout.completed`.
 
 ### Retry a payout from review
 
@@ -395,17 +412,17 @@ queued → processing → pending_provider_confirmation → completed
 | `uncertain` | The provider's answer was unclear, for example a timeout or a dropped connection. Capisum checks the status with the provider, never sends it again on its own, and never marks it failed on a timeout or connection error alone. |
 | `manual_review` | Needs your attention, for example the provider refused or failed the payout after it was sent. You receive `payout.review_required`. |
 | `completed` | The provider confirmed the payout. Final. |
-| `failed` | Final failure: the provider refused the payout before the request was sent, every attempt failed, or your team resolved it as failed or not processed in the dashboard. |
+| `failed` | The payout was refused before the request was sent, PalmPay rejected it for insufficient balance, every attempt failed, or your team resolved it as failed or not processed in the dashboard. Capisum won't send it again, but [check whether it was sent](#before-you-replace-a-failed-payout) before you replace it. |
 | `refunded` | The provider reversed a payout after it succeeded. The money is back in your provider balance. |
 | `cancelled` | You cancelled the payout before it was ever sent to the provider. Final. You receive `transaction.cancelled`. |
 
-When something goes wrong, `failure` explains it: `code`, `message`, `at`, `retryable`, `stage` (`pre_submission`, `provider_submission`, `provider_confirmation`, `operator` or `unknown`), `submitted_to_provider`, and `provider_message` when the provider sent one. Common `failure.code` values:
+When something goes wrong, `failure` explains it: `code`, `message`, `at`, `retryable`, `stage` (`pre_submission`, `provider_submission`, `provider_confirmation`, `operator` or `unknown`), `submitted_to_provider`, and `provider_message` when the provider sent one. `stage` describes the latest attempt and `submitted_to_provider` covers every attempt, so after a retry you can see `pre_submission` with `true`. Common `failure.code` values:
 
 | Code | Meaning |
 | --- | --- |
 | `CIRCUIT_OPEN` | The provider is paused, so the payout is waiting in `queued`. Nothing was sent. |
 | `PROVIDER_FAILED` | The provider reported the attempt failed. The payout waits in `manual_review`. |
-| `INVALID_ACCOUNT`, `INSUFFICIENT_FUNDS`, `LIMIT_EXCEEDED` | The provider refused the payout. If the request had already been sent, the payout waits in `manual_review` with this code. If it was refused before it was sent, the payout is `failed`. |
+| `INVALID_ACCOUNT`, `INSUFFICIENT_FUNDS`, `LIMIT_EXCEEDED` | The provider refused the payout. If the request had already been sent, the payout waits in `manual_review` with this code. If it was refused before it was sent, the payout is `failed`. A PalmPay rejection for insufficient balance is also `failed`, even though the request was sent. |
 | `PRIOR_ATTEMPT_UNVERIFIED` | Capisum couldn't confirm that an earlier attempt failed, so it didn't send again. |
 | `PROVIDER_FAILED_MAX_ATTEMPTS` | The provider failed the payout on every attempt. Final. |
 | `NOT_PROCESSED` | Your team resolved the payout as not processed in the dashboard after confirming with the provider that it never executed. Final. Capisum never sets it from a status check alone. |
@@ -425,7 +442,7 @@ If pauses repeat, check your provider account: balance, API keys and IP allowlis
 
 ### After a payout is sent
 
-- **A payout stays with the provider that was selected.** Capisum never moves a payout to another provider, before or after it is sent, and never retries it under a new reference automatically, because no provider guarantees that a payout it reports as failed never pays the recipient. A sent payout that the provider refuses or reports as failed waits in `manual_review` with the provider's `failure.code`.
+- **A payout stays with the provider that was selected.** Capisum never moves a payout to another provider, before or after it is sent, and never retries it under a new reference automatically, because no provider guarantees that a payout it reports as failed never pays the recipient. A sent payout that the provider refuses or reports as failed waits in `manual_review` with the provider's `failure.code`, apart from the [cases that end in `failed`](#before-you-replace-a-failed-payout).
 - **A sent payout is never sent again automatically.** When the answer was unclear (a timeout or a dropped connection), Capisum asks the provider for the payout's status. A clear answer is applied. Anything else keeps the payout `uncertain` or moves it to `manual_review`.
 - **A provider success always wins.** If the provider confirms success after Capisum treated the attempt as failed, the payout moves to `completed`. If more than one attempt may have paid out, Capisum records a `duplicate_risk` event and alerts your team.
 - **Reversals are reflected.** If the provider reverses a completed payout, it moves to `refunded` and you receive `transaction.refunded`.
@@ -445,7 +462,7 @@ Errors use the standard envelope described in [Errors](/guides/errors).
 
 | Code | HTTP | When | What to do |
 | --- | --- | --- | --- |
-| `VALIDATION_ERROR` | 400 | Missing or invalid `X-Idempotency-Key`, bad body, unsupported currency or destination, a missing rail field, an unknown `bank_id`, or a provider that doesn't support the rail | Fix the request. The message names the field. |
+| `VALIDATION_ERROR` | 400 | Missing or invalid `X-Idempotency-Key`, bad body, an `amount` that isn't a positive whole number, unsupported currency or destination, a missing rail field, an unknown `bank_id`, or a provider that doesn't support the rail | Fix the request. The message names the field. |
 | `PAYOUT_RAIL_REQUIRED` | 400 | Several rails match and `destination.rail` is missing | Send one of the rails in `details.rails`. |
 | `NO_ROUTE_FOUND` | 404 | No payout default for the currency and no `provider` in the request | Set a default in the dashboard or send `provider`. |
 | `PROVIDER_NOT_CONNECTED` | 400 | The default or requested provider isn't connected in this environment | Connect it, use the right API key, or change the default. |
@@ -464,7 +481,7 @@ Errors use the standard envelope described in [Errors](/guides/errors).
 | --- | --- |
 | `payout.initiated` | The payout moves from `queued` to `processing`. |
 | `payout.completed` | The provider confirmed the payout. |
-| `payout.failed` | The payout reached `failed`. |
+| `payout.failed` | The payout reached `failed`. It may still have been sent: [check before you replace it](#before-you-replace-a-failed-payout). |
 | `payout.review_required` | The payout moved to `manual_review`. |
 | `transaction.refunded` | The provider reversed a completed payout. |
 | `transaction.cancelled` | You cancelled a payout that was never sent. |

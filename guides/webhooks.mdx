@@ -138,7 +138,7 @@ Capisum emits events when a transaction **status changes** to a mapped terminal 
 | --- | --- | --- |
 | `payout.initiated` | Payout moves from `queued` to `processing` | `processing` |
 | `payout.completed` | Payout reaches `completed` | `completed` |
-| `payout.failed` | Payout reaches `failed` | `failed` |
+| `payout.failed` | Payout reaches `failed`. Check `failure.submitted_to_provider` [before you replace it](/services/send-money#before-you-replace-a-failed-payout) | `failed` |
 | `payout.review_required` | Payout moves to `manual_review` and needs a decision in the dashboard or a retry, for example when the provider refused or failed it after it was sent. See [Handle a payout in review](/services/send-money#handle-a-payout-in-review) | `manual_review` |
 | `transaction.cancelled` | A payout that was never sent to the provider is cancelled with `POST /v1/transactions/{id}/cancel` | `cancelled` |
 | `transaction.refunded` | A completed payout is reversed by the provider | `refunded` |
@@ -241,7 +241,12 @@ Fired when the provider confirms the transfer succeeded.
 
 ### `payout.failed`
 
-Fired when the payout fails before the money-moving request was sent to the provider (a pre-submission failure), so no money moved and `failure.submitted_to_provider` is `false`. A refusal after the payout was sent fires `payout.review_required` instead, with the same `failure.code`, because the payout may still have moved money.
+Fired when the payout reaches `failed`. This doesn't always mean nothing was sent, so read `data.failure.submitted_to_provider` before you refund your customer or send a replacement:
+
+- **`false`:** no attempt was ever sent to the provider, as in the example below. No money moved, so it's safe to replace the payout.
+- **`true`:** at least one attempt was sent to the provider, including any before a retry. Confirm with the provider that the recipient wasn't paid before you do anything else. See [Before you replace a failed payout](/services/send-money#before-you-replace-a-failed-payout).
+
+Most refusals after the payout was sent fire `payout.review_required` instead, with the same `failure.code`, because the payout may still have moved money.
 
 ```json
 {

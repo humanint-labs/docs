@@ -242,7 +242,7 @@ Verification sends no webhooks: the name comes back in the response, so show a l
 | Event | When | What to do |
 | --- | --- | --- |
 | `payout.completed` | The provider paid the recipient | Mark the transfer delivered |
-| `payout.failed` | The payout ended without paying, for example the provider refused it before it was sent | Tell the sender; release their funds |
+| `payout.failed` | The payout failed, for example the provider refused it before it was sent | If `failure.submitted_to_provider` is `false`, tell the sender and release their funds. If it's `true`, [check with the provider first](/services/send-money#before-you-replace-a-failed-payout) |
 | `payout.review_required` | The outcome needs checking, including a refusal after the payout was sent (`failure.code` says why) | Verify the payout; don't resend |
 
 ## What can go wrong

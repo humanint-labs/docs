@@ -297,7 +297,7 @@ Each delivery is signed with HMAC-SHA256 over `{timestamp}.{raw_body}`. Retries 
 | Event | When | What to do |
 | --- | --- | --- |
 | `payout.completed` | The recipient was paid | Mark the transfer delivered and notify the user |
-| `payout.failed` | The payout failed, final | Return the funds to the user's balance. To try again, create a new payout with a new key. |
+| `payout.failed` | The payout failed | If `failure.submitted_to_provider` is `false`, return the funds to the user's balance. To try again, create a new payout with a new key. If it's `true`, [check with the provider first](/services/send-money#before-you-replace-a-failed-payout). |
 | `payout.review_required` | The payout is in `manual_review` | Alert your team. Don't create a new payout. |
 | `transaction.refunded` | The provider reversed a completed payout | Mark it reversed and return the funds |
 
@@ -323,7 +323,7 @@ Each delivery is signed with HMAC-SHA256 over `{timestamp}.{raw_body}`. Retries 
     const next = {
       "payout.initiated": "sending",
       "payout.completed": "delivered",
-      "payout.failed": "failed",
+      "payout.failed": data.failure?.submitted_to_provider === false ? "failed" : "needs_review", // may have been sent
       "payout.review_required": "needs_review",
       "transaction.refunded": "reversed",
     }[event];
@@ -352,7 +352,7 @@ Each delivery is signed with HMAC-SHA256 over `{timestamp}.{raw_body}`. Retries 
     A payout in `uncertain` had an unclear provider answer, such as a timeout or a dropped connection: Capisum checks with the provider, never sends it again on its own, and never marks it failed on a timeout alone. Call `POST /v1/transactions/{id}/verify` to ask the provider now; `verification.status` is `verified`, `pending`, `not_found` or `not_submitted`. `not_found` leaves the payout's status unchanged, because the provider may not have recorded it yet. Don't create a new payout.
   </Accordion>
   <Accordion title="Your balance at the provider is too low">
-    The provider refuses the sent payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up in the provider's dashboard, confirm with the provider that it didn't pay, then retry.
+    The provider refuses the sent payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up in the provider's dashboard, confirm with the provider that it didn't pay, then retry. With PalmPay, the payout can go straight to `failed` instead and can't be retried: confirm that it didn't pay, top up, then create a new payout with a new key.
   </Accordion>
   <Accordion title="The provider is down">
     The payout stays `queued` with `failure.code` `CIRCUIT_OPEN`, and nothing is sent. Capisum sends it when the pause ends, a few payouts at a time, or moves it to `manual_review` 24 hours after it was first held. While it's held you can cancel it with `POST /v1/transactions/{id}/cancel`. There's no failover to another provider.

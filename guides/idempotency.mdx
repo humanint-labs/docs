@@ -23,7 +23,7 @@ X-Idempotency-Key: payout-order-12345
 
 1. **First request** — Capisum creates a transaction and associates it with the idempotency key.
 2. **Retry with the same key** — Capisum returns the **original** transaction instead of creating a duplicate.
-3. **Different key** — Treated as a new payout.
+3. **Different key** — Treated as a new payout. Before you use a new key to replace a `failed` payout, [check whether the first one was sent](/services/send-money#before-you-replace-a-failed-payout).
 
 <Tip>
   Generate a unique key per logical payout — for example, your internal order ID or a UUID. Reuse the same key when retrying after network timeouts.

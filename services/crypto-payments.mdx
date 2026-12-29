@@ -201,7 +201,7 @@ Every crypto `pay_in` transaction, in API responses and webhooks, carries a `dep
 
 ### Send crypto to a wallet
 
-Crypto payouts use the same endpoint as every other payout, [`POST /v1/transactions/payout`](/api-reference), with `X-Idempotency-Key`. Set the asset as `currency` and a `crypto_wallet` destination with `address` and `network`. Amounts are in 8-decimal minor units.
+Crypto payouts use the same endpoint as every other payout, [`POST /v1/transactions/payout`](/api-reference), with `X-Idempotency-Key`. Set the asset as `currency` and a `crypto_wallet` destination with `address` and `network`. Amounts are positive whole numbers in 8-decimal minor units. Anything else returns `400 VALIDATION_ERROR`.
 
 You can't set a dashboard default for crypto payouts, so always pass `provider: "quidax"`. Without it the request fails with `NO_ROUTE_FOUND`.
 

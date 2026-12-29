@@ -304,7 +304,7 @@ Capisum signs each delivery and retries failures with the same `X-Capisum-Delive
 | --- | --- | --- |
 | `transaction.settled` | A top-up is confirmed | Credit the sender's balance once |
 | `payout.completed` | The recipient was paid | Mark the transfer delivered and notify the sender |
-| `payout.failed` | The payout failed | Return the funds to the sender's balance and notify them |
+| `payout.failed` | The payout failed | If `failure.submitted_to_provider` is `false`, return the funds to the sender's balance and notify them. If it's `true`, [check with the provider first](/services/send-money#before-you-replace-a-failed-payout). |
 | `payout.review_required` | The payout needs your attention | Alert your team. Don't send a new payout. |
 
 <Accordion title="Example webhook handler (Node.js)" icon="code">
@@ -330,7 +330,7 @@ Capisum signs each delivery and retries failures with the same `X-Capisum-Delive
       if (event === "transaction.settled" && data.type === "pay_in") {
         await tx.ledger.credit({ customerId: data.customer_id, amount: data.amount, currency: data.currency, sourceId: transaction_id }); // unique on sourceId
       } else if (event.startsWith("payout.")) {
-        await tx.transfers.applyPayoutEvent(transaction_id, event, data.failure); // never move back from a final state
+        await tx.transfers.applyPayoutEvent(transaction_id, event, data.failure); // hold for review unless failure.submitted_to_provider is false; never move back from a final state
       }
       await tx.deliveries.insert(deliveryId);
     });
@@ -346,7 +346,7 @@ Capisum signs each delivery and retries failures with the same `X-Capisum-Delive
     You don't know if Capisum created it. Send the same request with the same `X-Idempotency-Key`: Capisum returns the payout it already created. Never retry with a new key.
   </Accordion>
   <Accordion title="Your NGN balance at the provider runs low">
-    The provider refuses the payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up, confirm with the provider that it didn't pay, then retry it. Check balances first with `GET /v1/providers/{slug}/balance`.
+    The provider refuses the payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up, confirm with the provider that it didn't pay, then retry it. With PalmPay, the payout can go straight to `failed` instead and can't be retried: confirm that it didn't pay, top up, then create a new payout with a new key. Check balances first with `GET /v1/providers/{slug}/balance`.
   </Accordion>
   <Accordion title="The payout needs review">
     You receive `payout.review_required`. Keep the transfer "sending", fix the cause, check with the provider, then call `POST /v1/transactions/{id}/retry`. See [Send transfers and withdrawals](/use-cases/transfers-and-withdrawals).
