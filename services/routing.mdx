@@ -308,8 +308,8 @@ After resolution, Capisum validates the request against the selected provider's 
 
 A payout stays with the provider chosen when it was created:
 
-- **The provider is paused.** After repeated errors, Capisum pauses sending payouts to that provider for a few minutes. Queued payouts stay `queued` with `failure.code` set to `CIRCUIT_OPEN`, and Capisum sends them when the pause ends. Nothing has been sent yet, so nothing can be paid twice.
-- **The pause outlasts 24 hours.** A payout still waiting after 24 hours moves to `manual_review`, and you receive `payout.review_required`. Retry it once the provider works again, or mark it as failed.
+- **The provider is paused.** After repeated errors, Capisum pauses sending payouts to that provider for a few minutes. Queued payouts stay `queued` with `failure.code` set to `CIRCUIT_OPEN`, and Capisum sends them when the pause ends. Capisum sends nothing while the provider is paused.
+- **The pause outlasts 24 hours.** A payout still waiting after 24 hours moves to `manual_review`, and you receive `payout.review_required`. Retry it once the provider works again, or mark it as failed. You can also [cancel it](/services/send-money#cancel-a-payout-that-was-never-sent) if no attempt was ever sent.
 - **Defaults change later.** Changing or clearing a default affects new requests only. Existing transactions keep their provider.
 
 ## Errors
@@ -341,7 +341,7 @@ The routing-related event is `payout.review_required`, which Capisum sends when 
     "provider": "paystack",
     "failure": {
       "code": "CIRCUIT_OPEN",
-      "message": "Not sent: paystack has been paused after repeated errors. Retry or mark as failed."
+      "message": "Not sent: paystack has been paused after repeated errors. Retry, cancel or mark as failed."
     },
     "routing": {
       "source": "currency_default",

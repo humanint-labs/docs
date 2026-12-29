@@ -268,7 +268,7 @@ flowchart TB
     </Tip>
   </Step>
   <Step title="Retry a payout in review">
-    A payout moves to `manual_review` when the provider refuses or fails a payout after it was sent (for example `INVALID_ACCOUNT` or `INSUFFICIENT_FUNDS`), when Capisum can't confirm an earlier attempt, or after the provider stayed paused for 24 hours. Read `failure.code` and `failure.provider_message`, fix the cause, check with the provider, then retry. Capisum re-sends it to the same provider.
+    A payout moves to `manual_review` when the provider refuses or fails a payout after it was sent (for example `INVALID_ACCOUNT` or `INSUFFICIENT_FUNDS`), when a retry is refused and an earlier attempt had been sent, when Capisum can't confirm an earlier attempt, or after the provider stayed paused for 24 hours. Read `failure.code` and `failure.provider_message`, fix the cause, check with the provider, then retry. Capisum re-sends it to the same provider.
 
     <CodeGroup>
     ```bash cURL
@@ -355,7 +355,7 @@ Each delivery is signed with HMAC-SHA256 over `{timestamp}.{raw_body}`. Retries 
     The provider refuses the sent payout and it moves to `manual_review` with `failure.code` `INSUFFICIENT_FUNDS` (or `PROVIDER_FAILED` if the provider reports the failure later). Top up in the provider's dashboard, confirm with the provider that it didn't pay, then retry. With PalmPay, the payout can go straight to `failed` instead and can't be retried: confirm that it didn't pay, top up, then create a new payout with a new key.
   </Accordion>
   <Accordion title="The provider is down">
-    The payout stays `queued` with `failure.code` `CIRCUIT_OPEN`, and nothing is sent. Capisum sends it when the pause ends, a few payouts at a time, or moves it to `manual_review` 24 hours after it was first held. While it's held you can cancel it with `POST /v1/transactions/{id}/cancel`. There's no failover to another provider.
+    The payout stays `queued` with `failure.code` `CIRCUIT_OPEN`, and nothing is sent. Capisum sends it when the pause ends, a few payouts at a time, or moves it to `manual_review` 24 hours after it was first held. While it's held you can cancel it with `POST /v1/transactions/{id}/cancel`, unless an earlier attempt was sent. There's no failover to another provider.
   </Accordion>
   <Accordion title="The provider blocks Capisum's IP">
     The payout moves to `manual_review` with `failure.code` `PROVIDER_IP_NOT_WHITELISTED`. Add `209.71.85.56` to the provider's allowlist, then retry.

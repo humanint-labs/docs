@@ -917,7 +917,7 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Poll the upstream provider for the latest status and update the transaction record. Only transactions in your API key's environment are found.",
+        "description": "Poll the upstream provider for the latest status and update the transaction record. If a payout's latest attempt was not sent but an earlier one was, Capisum asks about the most recent sent attempt: a success completes the payout, and any other answer is only reported in `verification`. `verification.status` is `not_submitted` only when no attempt was ever sent. Only transactions in your API key's environment are found.",
         "security": [
           {
             "apiKeyAuth": []
@@ -970,7 +970,7 @@
             "$ref": "#/components/responses/ProviderError"
           }
         },
-        "description": "Send a payout in `manual_review` again through the same provider, under a new provider reference. Only payouts in `manual_review` can be retried. The call fails with `409 INVALID_STATUS_TRANSITION` when the payout is in another status, when a provider attempt is still active or succeeded, or when the last failed attempt is still inside the provider's settle window (retry later). Capisum re-checks the last attempt with the provider before it sends.",
+        "description": "Send a payout in `manual_review` again through the same provider, under a new provider reference. Only payouts in `manual_review` can be retried. The call fails with `409 INVALID_STATUS_TRANSITION` when the payout is in another status, when a provider attempt is still active or succeeded, or when the last failed attempt is still inside the provider's settle window (retry later). Before it sends, Capisum re-checks every earlier sent attempt with its provider.",
         "security": [
           {
             "apiKeyAuth": []
@@ -2363,7 +2363,7 @@
             "oneOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]+$"
+                "pattern": "^0*[1-9][0-9]*$"
               },
               {
                 "type": "integer",
@@ -3162,7 +3162,7 @@
               "operator",
               "unknown"
             ],
-            "description": "Where the payout failed in Capisum's lifecycle",
+            "description": "Where the payout failed in Capisum's lifecycle. `pre_submission` means the latest attempt was not sent to the provider; an earlier one may have been (see `submitted_to_provider`).",
             "example": "pre_submission"
           },
           "submitted_to_provider": {

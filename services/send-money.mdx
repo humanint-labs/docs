@@ -78,7 +78,7 @@ Send `amount` in minor units, as a positive whole number: either an integer or a
 | PalmPay | For live, add `209.71.85.56` to your live IP allowlist. Payout callbacks need no setup. See [PalmPay](/guides/palmpay). |
 | Quidax | Fund the Quidax wallet you pay out from: the NGN wallet for bank payouts, the asset wallet for crypto payouts. |
 
-If the provider blocks Capisum's IP, the payout stops with `failure.code` `PROVIDER_IP_NOT_WHITELISTED`: in `manual_review` if the request had been sent, otherwise `failed`. The full per-provider checklist is in [Provider onboarding](/guides/provider-onboarding).
+If the provider blocks Capisum's IP, the payout stops with `failure.code` `PROVIDER_IP_NOT_WHITELISTED`: in `manual_review` if any attempt had been sent, otherwise `failed`. The full per-provider checklist is in [Provider onboarding](/guides/provider-onboarding).
 
 ## Make a request
 
@@ -261,7 +261,14 @@ If the provider blocks Capisum's IP, the payout stops with `failure.code` `PROVI
     | `verified` | The provider confirmed a final outcome (`completed`, `failed`, `cancelled` or `refunded`). |
     | `pending` | The provider still reports the payout in flight. |
     | `not_found` | The provider has no record of the transfer yet. Capisum leaves the payout's status unchanged and sends nothing, because a provider may not have recorded a payout it already received. Verify again later. |
-    | `not_submitted` | Capisum hasn't sent the payout to the provider yet. When the payout is stuck before sending, Capisum queues it again and returns `requeued: true`. |
+    | `not_submitted` | Capisum has never sent this payout to the provider, in any attempt. When the payout is stuck before sending, Capisum queues it again and returns `requeued: true`. |
+
+    After a retry, the new attempt may not have been sent, for example because it was refused first or the provider is paused. Capisum then asks the provider about the most recent attempt that was sent:
+
+    - **It succeeded:** the payout moves to `completed`, even if it was already `failed`.
+    - **Any other result:** Capisum reports it in `verification`, and the result itself doesn't change the payout's status. For example, you can see `verified` on a payout that is still in `manual_review`, because the provider confirmed that the earlier attempt failed.
+
+    If the retry is still waiting to be sent, Capisum may also queue it again and return `requeued: true`. It [checks the earlier attempts](#retry-a-payout-from-review) before it sends anything. It never requeues a payout in `manual_review`.
   </Step>
 </Steps>
 
@@ -304,6 +311,8 @@ If the provider blocks Capisum's IP, the payout stops with `failure.code` `PROVI
 ### Handle a payout in review
 
 A payout moves to `manual_review` when Capisum can't safely decide what happens next. The most common reason is that the provider reported a failure after the payout was sent. The money may still have moved, so Capisum doesn't send it again. The payout waits until someone on your team decides.
+
+A retried payout also comes back to review when an earlier attempt was sent and the new attempt is refused before it's sent. `failure.code` gives the reason for the new refusal, but the earlier attempt may still have paid, so check that one with the provider.
 
 When this happens, you receive the `payout.review_required` webhook, and every active member of your workspace gets a dashboard notification and an email with a link to the payout. Decide who on your team handles these, so none are left waiting.
 
@@ -357,10 +366,16 @@ Capisum refuses the retry with `INVALID_STATUS_TRANSITION` when:
 
 - The payout isn't in `manual_review`.
 - An attempt is still in flight or already succeeded.
-- The last attempt reached the provider and was reported failed less than 60 minutes ago. The error's `details.retry_after` says when you can retry. Before it sends again, Capisum re-checks the earlier attempt with the provider.
+- The last attempt reached the provider and was reported failed less than 60 minutes ago. The error's `details.retry_after` says when you can retry.
 - The payout's status changed while Capisum was handling the retry, for example a late provider result arrived. Fetch the payout again and decide from its new status.
 
-Check with the provider before you retry a payout that it reported as failed.
+Before it sends again, Capisum asks the provider about every earlier attempt that was sent:
+
+- **The provider confirms they all failed or were reversed:** Capisum sends a new attempt.
+- **The provider says one succeeded:** the payout moves to `completed` and nothing is sent.
+- **The provider can't confirm, or still reports one as pending:** the payout goes back to `manual_review` with `failure.code` `PRIOR_ATTEMPT_UNVERIFIED` and nothing is sent.
+
+Check with the provider yourself before you retry a payout that it reported as failed.
 
 ### Cancel a payout that was never sent
 
@@ -410,33 +425,34 @@ queued → processing → pending_provider_confirmation → completed
 | `processing` | Capisum is sending it to the provider now. |
 | `pending_provider_confirmation` | The provider accepted it. Capisum is waiting for its webhook or a status check. |
 | `uncertain` | The provider's answer was unclear, for example a timeout or a dropped connection. Capisum checks the status with the provider, never sends it again on its own, and never marks it failed on a timeout or connection error alone. |
-| `manual_review` | Needs your attention, for example the provider refused or failed the payout after it was sent. You receive `payout.review_required`. |
+| `manual_review` | Needs your attention, for example the provider refused or failed the payout after it was sent, or refused a retry when an earlier attempt had been sent. You receive `payout.review_required`. |
 | `completed` | The provider confirmed the payout. Final. |
-| `failed` | The payout was refused before the request was sent, PalmPay rejected it for insufficient balance, every attempt failed, or your team resolved it as failed or not processed in the dashboard. Capisum won't send it again, but [check whether it was sent](#before-you-replace-a-failed-payout) before you replace it. |
+| `failed` | The payout was refused before any attempt was sent, PalmPay rejected it for insufficient balance, every attempt failed, or your team resolved it as failed or not processed in the dashboard. Capisum won't send it again, but [check whether it was sent](#before-you-replace-a-failed-payout) before you replace it. |
 | `refunded` | The provider reversed a payout after it succeeded. The money is back in your provider balance. |
 | `cancelled` | You cancelled the payout before it was ever sent to the provider. Final. You receive `transaction.cancelled`. |
 
-When something goes wrong, `failure` explains it: `code`, `message`, `at`, `retryable`, `stage` (`pre_submission`, `provider_submission`, `provider_confirmation`, `operator` or `unknown`), `submitted_to_provider`, and `provider_message` when the provider sent one. `stage` describes the latest attempt and `submitted_to_provider` covers every attempt, so after a retry you can see `pre_submission` with `true`. Common `failure.code` values:
+When something goes wrong, `failure` explains it: `code`, `message`, `at`, `retryable`, `stage` (`pre_submission`, `provider_submission`, `provider_confirmation`, `operator` or `unknown`), `submitted_to_provider`, and `provider_message` when the provider sent one. `stage` describes the latest attempt only: it's `pre_submission` whenever that attempt wasn't sent, even if an earlier one was. `submitted_to_provider` covers every attempt, so use it, not `stage`, to decide whether to [replace a `failed` payout](#before-you-replace-a-failed-payout). Common `failure.code` values:
 
 | Code | Meaning |
 | --- | --- |
-| `CIRCUIT_OPEN` | The provider is paused, so the payout is waiting in `queued`. Nothing was sent. |
+| `CIRCUIT_OPEN` | The provider is paused, so the payout is waiting in `queued`, or in `manual_review` after 24 hours. The current attempt hasn't been sent. |
 | `PROVIDER_FAILED` | The provider reported the attempt failed. The payout waits in `manual_review`. |
-| `INVALID_ACCOUNT`, `INSUFFICIENT_FUNDS`, `LIMIT_EXCEEDED` | The provider refused the payout. If the request had already been sent, the payout waits in `manual_review` with this code. If it was refused before it was sent, the payout is `failed`. A PalmPay rejection for insufficient balance is also `failed`, even though the request was sent. |
+| `INVALID_ACCOUNT`, `INSUFFICIENT_FUNDS`, `LIMIT_EXCEEDED` | The provider refused the payout. If this or an earlier attempt had been sent, the payout waits in `manual_review` with this code. If no attempt was ever sent, the payout is `failed`. A PalmPay rejection for insufficient balance is also `failed`, even though the request was sent. |
 | `PRIOR_ATTEMPT_UNVERIFIED` | Capisum couldn't confirm that an earlier attempt failed, so it didn't send again. |
 | `PROVIDER_FAILED_MAX_ATTEMPTS` | The provider failed the payout on every attempt. Final. |
 | `NOT_PROCESSED` | Your team resolved the payout as not processed in the dashboard after confirming with the provider that it never executed. Final. Capisum never sets it from a status check alone. |
 | `PROVIDER_TIMEOUT`, `PROVIDER_UNAVAILABLE` | The provider didn't answer in time, or the connection dropped (reset, closed or DNS failure) before an answer arrived. The payout is `uncertain`, not `failed`. |
-| `PROVIDER_IP_NOT_WHITELISTED` | The provider blocked Capisum's IP. Like other refusals, the payout waits in `manual_review` if the request had been sent. |
+| `PROVIDER_IP_NOT_WHITELISTED` | The provider blocked Capisum's IP. Like other refusals, the payout waits in `manual_review` if any attempt had been sent. |
 | `PROVIDER_REVERSED` | The provider reversed the payout. |
 
 ### When a provider is paused
 
 After 5 provider failures in a row, Capisum pauses payouts to that provider for 5 minutes so it doesn't hammer a provider that is down.
 
-- New and queued payouts for that provider stay `queued` with `failure.code` `CIRCUIT_OPEN`. Nothing has been sent, so nothing can be paid twice.
+- New and queued payouts for that provider stay `queued` with `failure.code` `CIRCUIT_OPEN`. Capisum sends nothing while the provider is paused.
 - Capisum sends them when the pause ends. Your team gets a dashboard alert when the pause starts.
 - A payout that waits more than 24 hours moves to `manual_review` and you receive `payout.review_required`. Retry it once the provider works again.
+- If you retried the payout and an earlier attempt was sent, `failure.message` says that this attempt has not been sent, but an earlier one was. The earlier attempt may still have paid, so you can't cancel the payout. Check `failure.submitted_to_provider`: `true` means an earlier attempt was sent.
 
 If pauses repeat, check your provider account: balance, API keys and IP allowlist.
 
