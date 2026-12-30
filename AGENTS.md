@@ -49,7 +49,7 @@ Postman customer folder: `../capisum-api/docs/api/postman-collection.json`.
 | Preview | `mint dev` (port 3000, which is also capisum-api's port, so use `mint dev --port <port>` when both run) |
 | Verify before publishing | `mint validate`, `mint broken-links`, `mint a11y` |
 | Regenerate the API reference | `python3 ../capisum-api/scripts/generate-public-openapi.py`, which writes both `openapi.json` and `../capisum-api/docs/api/public-openapi.json` |
-| Publish | Push to `main`. The Mintlify GitHub app deploys automatically. There is no CI here. |
+| Publish | Push to `main`. The Mintlify GitHub app deploys automatically. Pull requests run the `Security` workflow (secrets, libraries and risky code). There is no other CI. |
 
 ## Folder & architecture conventions
 ```

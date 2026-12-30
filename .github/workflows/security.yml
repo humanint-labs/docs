@@ -1,0 +1,131 @@
+name: Security
+
+# Pull requests fail only on problems they add. The weekly run checks everything
+# and reports to Discord. The same file is used in every active Capisum repo.
+on:
+  pull_request:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: 8.30.1
+      SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+      # Values are always hidden. Known false alarms are listed in .gitleaksignore.
+      - name: Look for secrets
+        run: |
+          range="$HEAD_SHA"
+          if [ -n "$BASE_SHA" ]; then range="$BASE_SHA..$HEAD_SHA"; fi
+          "$RUNNER_TEMP/gitleaks" git . --redact=100 --no-banner --verbose --log-opts="$range"
+
+  libraries:
+    name: Libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: 2.8.1
+      SHA256: 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Install osv-scanner
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" "https://github.com/google/osv-scanner/releases/download/v${VERSION}/osv-scanner_linux_amd64"
+          echo "$SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+      - name: Look for libraries with known high or critical flaws
+        run: |
+          # Prints "library flaw" for each flaw scored 7 or more, or not scored at all.
+          # osv-scanner exits 1 when it finds flaws; anything higher is a real failure.
+          scan() {
+            local code=0
+            "$RUNNER_TEMP/osv-scanner" scan source -L "$1/package-lock.json" --format json > "$1/osv.json" || code=$?
+            if [ "$code" -gt 1 ]; then echo "osv-scanner failed ($code)" >&2; return 1; fi
+            jq -r '.results[]?.packages[] | .package.name as $name | .groups[]
+              | select(((.max_severity // "") == "") or ((.max_severity | tonumber) >= 7))
+              | "\($name) \(.ids[0])"' "$1/osv.json" | sort -u
+          }
+          if [ ! -f package-lock.json ]; then echo "No package-lock.json, nothing to check."; exit 0; fi
+          mkdir -p "$RUNNER_TEMP/head" "$RUNNER_TEMP/base"
+          cp package-lock.json "$RUNNER_TEMP/head/"
+          scan "$RUNNER_TEMP/head" > "$RUNNER_TEMP/found"
+          : > "$RUNNER_TEMP/known"
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA:package-lock.json" 2>/dev/null; then
+            git show "$BASE_SHA:package-lock.json" > "$RUNNER_TEMP/base/package-lock.json"
+            scan "$RUNNER_TEMP/base" > "$RUNNER_TEMP/known"
+          fi
+          comm -23 "$RUNNER_TEMP/found" "$RUNNER_TEMP/known" > "$RUNNER_TEMP/new"
+          echo "High or critical: $(wc -l < "$RUNNER_TEMP/found") in total, $(wc -l < "$RUNNER_TEMP/new") to fix here."
+          if [ -s "$RUNNER_TEMP/new" ]; then
+            sed 's#\(.*\) \(.*\)#\1  https://osv.dev/vulnerability/\2#' "$RUNNER_TEMP/new"
+            exit 1
+          fi
+
+  code:
+    name: Code
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402 # 1.190.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - name: Look for risky code
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          set -- --metrics off --error --config p/typescript --config p/nodejs --config p/react --config p/secrets --config p/github-actions --exclude .agents
+          if [ -n "$BASE_SHA" ]; then set -- "$@" --baseline-commit "$(git merge-base "$BASE_SHA" "$HEAD_SHA")"; fi
+          semgrep scan "$@" .
+
+  report:
+    name: Report to Discord
+    if: github.event_name != 'pull_request' && failure()
+    needs: [secrets, libraries, code]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Says which check failed and links to the run. Never includes the findings.
+      - name: Send
+        env:
+          DISCORD_URL: ${{ secrets.SECURITY_ALERT_DISCORD_WEBHOOK_URL }}
+          RESULTS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$DISCORD_URL" ]; then echo "::warning::SECURITY_ALERT_DISCORD_WEBHOOK_URL is not set, nothing sent"; exit 0; fi
+          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure") | .key] | join(", ")')
+          jq -n --arg text "Weekly security scan of ${GITHUB_REPOSITORY#*/} needs attention: $failed. $RUN_URL" \
+            '{content: $text, allowed_mentions: {parse: []}}' |
+            curl -fsS -o /dev/null -H 'Content-Type: application/json' -d @- "$DISCORD_URL"

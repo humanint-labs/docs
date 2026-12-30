@@ -1,0 +1,32 @@
+# False alarms checked by hand on 2026-12-30: test data, documentation samples and IDs.
+# Only add a line after confirming that the value was never a real secret.
+0b59c17b93b8721dd870ac0f065ce870c834d59f:api-reference/overview.mdx:curl-auth-header:80
+0b59c17b93b8721dd870ac0f065ce870c834d59f:api-reference/providers/get.mdx:curl-auth-header:60
+0b59c17b93b8721dd870ac0f065ce870c834d59f:api-reference/providers/list.mdx:curl-auth-header:86
+0b59c17b93b8721dd870ac0f065ce870c834d59f:api-reference/transactions/create.mdx:curl-auth-header:86
+0b59c17b93b8721dd870ac0f065ce870c834d59f:api-reference/transactions/get.mdx:curl-auth-header:26
+0b59c17b93b8721dd870ac0f065ce870c834d59f:api-reference/transactions/list.mdx:curl-auth-header:54
+0b59c17b93b8721dd870ac0f065ce870c834d59f:authentication.mdx:curl-auth-header:47
+0b59c17b93b8721dd870ac0f065ce870c834d59f:guides/make-a-payment.mdx:curl-auth-header:124
+0b59c17b93b8721dd870ac0f065ce870c834d59f:guides/make-a-payment.mdx:curl-auth-header:63
+0b59c17b93b8721dd870ac0f065ce870c834d59f:guides/process-payout.mdx:curl-auth-header:109
+0b59c17b93b8721dd870ac0f065ce870c834d59f:guides/process-payout.mdx:curl-auth-header:47
+0b59c17b93b8721dd870ac0f065ce870c834d59f:quickstart.mdx:curl-auth-header:58
+2709a2a8eb642bcb6b1ead8b1f432be0083164c6:services/collect-payments.mdx:generic-api-key:86
+2709a2a8eb642bcb6b1ead8b1f432be0083164c6:use-cases/bank-account-verification.mdx:generic-api-key:170
+2709a2a8eb642bcb6b1ead8b1f432be0083164c6:use-cases/online-payments.mdx:generic-api-key:190
+2709a2a8eb642bcb6b1ead8b1f432be0083164c6:use-cases/online-store.mdx:generic-api-key:198
+4c94b9a1f15fb8c558d9920ad3e5569c35a35af8:authentication.mdx:curl-auth-header:26
+63e02a73ad0a9244891eae7e06a67c6d81426501:guides/off-ramp.mdx:curl-auth-header:52
+63e02a73ad0a9244891eae7e06a67c6d81426501:guides/off-ramp.mdx:curl-auth-header:79
+63e02a73ad0a9244891eae7e06a67c6d81426501:guides/off-ramp.mdx:generic-api-key:55
+658cef695608a02cb318095bcde3ab8ad1031add:quickstart.mdx:curl-auth-header:183
+72ee69501308398b7900869acee2453a432ee8ae:guides/crypto-addresses.mdx:curl-auth-header:93
+a115cac859f6a28531a014962740ddbb1539892b:guides/pay-ins.mdx:curl-auth-header:112
+a115cac859f6a28531a014962740ddbb1539892b:guides/pay-ins.mdx:curl-auth-header:127
+ca0c7c6978c9c7a9b7f9bdc3a86e03c2d12a2e19:guides/account-verification.mdx:curl-auth-header:78
+e5d45367a787fef9dbab48d4a64077d8329cff1a:use-cases/invoices-and-orders.mdx:generic-api-key:256
+e5d45367a787fef9dbab48d4a64077d8329cff1a:use-cases/money-transfer-app.mdx:generic-api-key:222
+e5d45367a787fef9dbab48d4a64077d8329cff1a:use-cases/recipient-verification.mdx:generic-api-key:166
+e5d45367a787fef9dbab48d4a64077d8329cff1a:use-cases/transfers-and-withdrawals.mdx:generic-api-key:157
+e5d45367a787fef9dbab48d4a64077d8329cff1a:use-cases/transfers-and-withdrawals.mdx:generic-api-key:203
